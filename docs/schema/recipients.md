@@ -106,6 +106,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 "requests" {
   TEXT id PK

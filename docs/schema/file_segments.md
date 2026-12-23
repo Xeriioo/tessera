@@ -86,6 +86,8 @@ erDiagram
   TEXT scan_detail
   TEXT detected_type
   TEXT item
+  BOOLEAN contributed
+  TEXT added_by
 }
 ```
 

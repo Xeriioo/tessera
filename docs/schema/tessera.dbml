@@ -141,6 +141,8 @@ Table file_shares {
   scan_detail text
   detected_type text
   item text
+  contributed boolean [not null]
+  added_by text
 
   Note: '''One file of a file share. One row per share today; `position` is there for when a share can hold several.'''
 }
@@ -350,6 +352,8 @@ Table shares {
   request_id text
   sender_name text
   private integer [not null]
+  space boolean [not null]
+  contributions boolean [not null]
 
   Note: '''One share, whatever it holds. The code, the password, the counters and the expiry live here because those rules do not depend on the content. The content does not: it is in `file_shares` and `text_shares`, because a share can hold several files and a column cannot hold several. `role_id` is the role at the moment of upload, `guest` for anonymous, so changing somebody's role later does not retroactively change who an old share counted against. `user_id` being empty means either anonymous or an uploader whose account was deleted, and nothing tells the two apart. `bytes_served` counts bytes that left this process, not bytes that arrived: a proxy in front inflates it by whatever it holds, and a request a CDN answered is never seen at all. `bytes_redirected` is what downloads sent to the store asked for: requested, not delivered, and kept apart from `bytes_served`, which counts only what left this process. `private` marks a deposit, something received through a request link: only its owner can read it until they publish it. It is not read off `request_id`, which is emptied when the request is deleted, because deleting a link must not publish what came through it. `alias` is a readable second name, unique, and only ever on a share with a password.'''
 }
@@ -441,6 +445,8 @@ Table uploads {
   sender_name text
   private integer [not null]
   item text
+  contributed boolean [not null]
+  replaces text
 
   Note: '''A file still arriving. A half-uploaded thing is not a `file_shares` row, because every row of that table is content somebody can fetch and this is not yet. `object_key` is chosen when the upload opens and never recomputed, so a resumed upload writes back to the same place. `declared_bytes` is what the client said, and quota counts that rather than what has arrived, or two people could claim the same free space at once. `request_id`, `sender_name` and `private` are set on one that will become a deposit, and such a session holds one of its request's places until it ends.'''
 }

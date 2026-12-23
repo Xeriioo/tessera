@@ -157,6 +157,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 "password_reset_tokens" {
   TEXT id PK
@@ -186,6 +188,8 @@ erDiagram
   TEXT sender_name
   INTEGER private
   TEXT item
+  BOOLEAN contributed
+  TEXT replaces
 }
 "identities" {
   TEXT provider PK

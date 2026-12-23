@@ -115,6 +115,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 "role_permissions" {
   TEXT role_id PK
@@ -140,6 +142,8 @@ erDiagram
   TEXT sender_name
   INTEGER private
   TEXT item
+  BOOLEAN contributed
+  TEXT replaces
 }
 ```
 

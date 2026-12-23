@@ -104,6 +104,8 @@ erDiagram
   TEXT sender_name
   INTEGER private
   TEXT item
+  BOOLEAN contributed
+  TEXT replaces
 }
 ```
 

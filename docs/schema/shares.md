@@ -42,7 +42,7 @@ CREATE TABLE shares (
 
     created_at     TEXT    NOT NULL,
     updated_at     TEXT    NOT NULL
-, copy_count INTEGER NOT NULL DEFAULT 0, bytes_served INTEGER NOT NULL DEFAULT 0, role_id TEXT REFERENCES roles (id) ON DELETE SET NULL, bytes_redirected INTEGER NOT NULL DEFAULT 0, encryption TEXT, key_salt TEXT, sealed_details TEXT, end_announced_at TEXT, message TEXT, alias TEXT, request_id TEXT REFERENCES requests (id) ON DELETE SET NULL, sender_name TEXT, private INTEGER NOT NULL DEFAULT FALSE)
+, copy_count INTEGER NOT NULL DEFAULT 0, bytes_served INTEGER NOT NULL DEFAULT 0, role_id TEXT REFERENCES roles (id) ON DELETE SET NULL, bytes_redirected INTEGER NOT NULL DEFAULT 0, encryption TEXT, key_salt TEXT, sealed_details TEXT, end_announced_at TEXT, message TEXT, alias TEXT, request_id TEXT REFERENCES requests (id) ON DELETE SET NULL, sender_name TEXT, private INTEGER NOT NULL DEFAULT FALSE, space BOOLEAN NOT NULL DEFAULT FALSE, contributions BOOLEAN NOT NULL DEFAULT FALSE)
 ```
 
 </details>
@@ -80,6 +80,8 @@ CREATE TABLE shares (
 | request_id | TEXT |  | true |  | [requests](requests.md) |  |
 | sender_name | TEXT |  | true |  |  |  |
 | private | INTEGER | FALSE | false |  |  |  |
+| space | BOOLEAN | FALSE | false |  |  |  |
+| contributions | BOOLEAN | FALSE | false |  |  |  |
 
 ## Constraints
 
@@ -152,6 +154,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 "share_tickets" {
   TEXT id PK
@@ -175,6 +179,8 @@ erDiagram
   TEXT scan_detail
   TEXT detected_type
   TEXT item
+  BOOLEAN contributed
+  TEXT added_by
 }
 "text_shares" {
   TEXT share_id PK
@@ -203,6 +209,8 @@ erDiagram
   TEXT sender_name
   INTEGER private
   TEXT item
+  BOOLEAN contributed
+  TEXT replaces
 }
 "access_events" {
   TEXT id PK

@@ -124,6 +124,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 "uploads" {
   TEXT id PK
@@ -145,6 +147,8 @@ erDiagram
   TEXT sender_name
   INTEGER private
   TEXT item
+  BOOLEAN contributed
+  TEXT replaces
 }
 "recipients" {
   TEXT id PK

@@ -22,7 +22,7 @@ CREATE TABLE file_shares (
     storage       TEXT    NOT NULL,
     object_key    TEXT,
     created_at    TEXT    NOT NULL
-, sealed_name TEXT, scan_state TEXT, scan_detail TEXT, detected_type TEXT, item TEXT)
+, sealed_name TEXT, scan_state TEXT, scan_detail TEXT, detected_type TEXT, item TEXT, contributed BOOLEAN NOT NULL DEFAULT FALSE, added_by TEXT)
 ```
 
 </details>
@@ -45,6 +45,8 @@ CREATE TABLE file_shares (
 | scan_detail | TEXT |  | true |  |  |  |
 | detected_type | TEXT |  | true |  |  |  |
 | item | TEXT |  | true |  |  |  |
+| contributed | BOOLEAN | FALSE | false |  |  |  |
+| added_by | TEXT |  | true |  |  |  |
 
 ## Constraints
 
@@ -86,6 +88,8 @@ erDiagram
   TEXT scan_detail
   TEXT detected_type
   TEXT item
+  BOOLEAN contributed
+  TEXT added_by
 }
 "file_segments" {
   TEXT file_id PK
@@ -134,6 +138,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 ```
 

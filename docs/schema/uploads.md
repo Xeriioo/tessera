@@ -27,7 +27,7 @@ CREATE TABLE uploads (
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL,
     expires_at     TEXT NOT NULL
-, role_id TEXT REFERENCES roles (id) ON DELETE SET NULL, encryption TEXT, key_salt TEXT, sealed_name TEXT, request_id TEXT REFERENCES requests (id) ON DELETE SET NULL, sender_name TEXT, private INTEGER NOT NULL DEFAULT FALSE, item TEXT)
+, role_id TEXT REFERENCES roles (id) ON DELETE SET NULL, encryption TEXT, key_salt TEXT, sealed_name TEXT, request_id TEXT REFERENCES requests (id) ON DELETE SET NULL, sender_name TEXT, private INTEGER NOT NULL DEFAULT FALSE, item TEXT, contributed BOOLEAN NOT NULL DEFAULT FALSE, replaces TEXT)
 ```
 
 </details>
@@ -55,6 +55,8 @@ CREATE TABLE uploads (
 | sender_name | TEXT |  | true |  |  |  |
 | private | INTEGER | FALSE | false |  |  |  |
 | item | TEXT |  | true |  |  |  |
+| contributed | BOOLEAN | FALSE | false |  |  |  |
+| replaces | TEXT |  | true |  |  |  |
 
 ## Constraints
 
@@ -107,6 +109,8 @@ erDiagram
   TEXT sender_name
   INTEGER private
   TEXT item
+  BOOLEAN contributed
+  TEXT replaces
 }
 "upload_segments" {
   TEXT upload_id PK
@@ -156,6 +160,8 @@ erDiagram
   TEXT request_id FK
   TEXT sender_name
   INTEGER private
+  BOOLEAN space
+  BOOLEAN contributions
 }
 "users" {
   TEXT id PK
