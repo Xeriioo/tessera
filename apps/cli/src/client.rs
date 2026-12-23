@@ -70,6 +70,9 @@ pub struct Described {
     /// What its uploader wrote to go with it.
     #[serde(default)]
     pub message: Option<String>,
+    /// A note's language, as the site names them.
+    #[serde(default)]
+    pub language: Option<String>,
     /// The title and language, sealed, on an encrypted share.
     #[serde(default)]
     pub sealed_details: Option<String>,

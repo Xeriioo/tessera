@@ -1,3 +1,5 @@
+import { languageFromPath } from "@tessera/upload/languages";
+
 export type FileKind =
   | "archive"
   | "audio"
@@ -8,7 +10,10 @@ export type FileKind =
   | "table"
   | "video";
 
-const EXTENSIONS: Record<Exclude<FileKind, "other">, readonly string[]> = {
+const EXTENSIONS: Record<
+  Exclude<FileKind, "code" | "other">,
+  readonly string[]
+> = {
   archive: ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst"],
   audio: [
     "mp3",
@@ -22,33 +27,6 @@ const EXTENSIONS: Record<Exclude<FileKind, "other">, readonly string[]> = {
     "weba",
     "aiff",
     "mid",
-  ],
-  code: [
-    "js",
-    "jsx",
-    "ts",
-    "tsx",
-    "json",
-    "html",
-    "css",
-    "py",
-    "rs",
-    "go",
-    "java",
-    "kt",
-    "swift",
-    "c",
-    "h",
-    "cpp",
-    "cs",
-    "rb",
-    "php",
-    "sh",
-    "sql",
-    "xml",
-    "yaml",
-    "yml",
-    "toml",
   ],
   document: [
     "pdf",
@@ -103,7 +81,11 @@ export function extensionOf(filename: string): string {
 }
 
 export function fileKindOf(filename: string): FileKind {
-  return KIND_BY_EXTENSION.get(extensionOf(filename).toLowerCase()) ?? "other";
+  const kind = KIND_BY_EXTENSION.get(extensionOf(filename).toLowerCase());
+  if (kind) {
+    return kind;
+  }
+  return languageFromPath(filename) ? "code" : "other";
 }
 
 /** Splits `folder/sub/name.ext` into its folder and its name. */

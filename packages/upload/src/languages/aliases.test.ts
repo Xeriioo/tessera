@@ -5,11 +5,13 @@ import {
   languageFromPath,
   normalizeLanguage,
 } from "./aliases";
+import examples from "./examples.json";
+import { LANGUAGES } from "./table";
 
 describe("normalizeLanguage", () => {
   it("maps other tools' names and extensions to ours, whatever their case", () => {
     expect(normalizeLanguage("ts")).toBe("typescript");
-    expect(normalizeLanguage("TSX")).toBe("typescript");
+    expect(normalizeLanguage("TSX")).toBe("tsx");
     expect(normalizeLanguage("yml")).toBe("yaml");
     expect(normalizeLanguage("bash")).toBe("shellscript");
   });
@@ -18,6 +20,8 @@ describe("normalizeLanguage", () => {
     expect(normalizeLanguage("cobol")).toBeNull();
     // Not a key of the table, even though every object has it.
     expect(normalizeLanguage("constructor")).toBeNull();
+    // Named, but it says nothing has been recognised.
+    expect(normalizeLanguage("plaintext")).toBeNull();
   });
 });
 
@@ -44,19 +48,21 @@ describe("languageFromClassName", () => {
 });
 
 describe("languageFromPath", () => {
-  it.each([
-    ["link.rs", "rust"],
-    ["/Limatura/tessera/blob/main/apps/web/src/main.tsx", "typescript"],
-    ["docker-compose.yml", "yaml"],
-    ["archive.tar.sh", "shellscript"],
-  ])("reads %s", (path, expected) => {
-    expect(languageFromPath(path)).toBe(expected);
+  it.each(examples.names)("reads $name as $language", ({ language, name }) => {
+    expect(languageFromPath(name)).toBe(language);
   });
+});
 
-  it("returns null without an extension it knows", () => {
-    expect(languageFromPath("Dockerfile")).toBeNull();
-    expect(languageFromPath("/blob/main/notes.txt")).toBeNull();
-    // A dot in a directory is not an extension.
-    expect(languageFromPath("/v1.2/README")).toBeNull();
+describe("the table", () => {
+  it("gives every name, extension and file to one language only", () => {
+    for (const field of ["extensions", "files", "interpreters"] as const) {
+      const all = LANGUAGES.flatMap((language) => language[field] ?? []);
+      expect(all.filter((value, at) => all.indexOf(value) !== at)).toEqual([]);
+    }
+    const names = LANGUAGES.flatMap(({ id, names: others = [] }) => [
+      id,
+      ...others,
+    ]);
+    expect(names).toHaveLength(new Set(names).size);
   });
 });

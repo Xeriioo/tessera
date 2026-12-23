@@ -63,13 +63,12 @@ test("once a language is detected the editor loads its grammar and highlights", 
   // `let mut` is a Rust-only rule in detectLanguage; one match settles it.
   await page.keyboard.type("fn main() { let mut total = 0; }");
 
-  await expect(page.getByText("auto-detected")).toBeVisible();
   // The header's locale picker is also named "Language"; skip the nav.
   await expect(
     page
       .getByRole("combobox", { name: "Language" })
       .and(page.locator(":not(nav *)"))
-  ).toHaveText(/rust/iu);
+  ).toHaveText(/rust.*auto/iu);
   // As plain text each line is a single text node; once the grammar loads, tokens get spans.
   // Move the cursor off `}` first, or bracket matching's highlight span would
   // pass this assertion by itself.
@@ -98,6 +97,64 @@ test("an uploaded snippet can be retrieved with its code", async ({
   await visitor.close();
 
   await deleteFromResult(page);
+});
+
+test("a source file is read with its colours, and a link leads to its lines", async ({
+  context,
+  page,
+}) => {
+  const lines = Array.from(
+    { length: 200 },
+    (_, index) => `const N${index + 1}: u32 = ${index + 1};`
+  );
+
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    buffer: Buffer.from(`${lines.join("\n")}\n`),
+    mimeType: "",
+    name: "numbers.rs",
+  });
+  const code = await readShareCode(page);
+
+  const visitor = await context.newPage();
+  await visitor.goto(`/s/${code}#L150-L152`);
+  const linked = visitor.locator("[data-linked]");
+  await expect(linked).toHaveCount(3);
+  await expect(linked.first()).toBeInViewport();
+  await expect(linked.first()).toContainText(lines[149] ?? "");
+  // One token per word once coloured, a single text node before
+  await expect(
+    linked.first().getByText("const", { exact: true })
+  ).toBeVisible();
+  await expect(visitor.getByText("Lines 150–152")).toBeVisible();
+
+  await visitor.getByRole("button", { name: "Line 151" }).click();
+  await expect(visitor).toHaveURL(/#L151$/u);
+  await expect(linked).toHaveCount(1);
+  await visitor.close();
+
+  await deleteFromResult(page);
+});
+
+test("a dropped source file fills the editor and its name", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Code" }).click();
+  const editor = page.locator(".cm-content");
+  await expect(editor).toBeVisible();
+  const held = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["FROM alpine\n"], "Dockerfile"));
+    return data;
+  });
+  await editor.dispatchEvent("drop", { dataTransfer: held });
+
+  await expect(page.getByLabel("File name")).toHaveValue("Dockerfile");
+  await expect(editor).toContainText("FROM alpine");
+  await expect(
+    page.getByRole("combobox", { name: "Language" }).last()
+  ).toHaveText(/dockerfile/iu);
 });
 
 test("an uploaded file can be retrieved with its code", async ({

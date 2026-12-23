@@ -1,31 +1,20 @@
+import { LANGUAGES } from "./table";
+
 /**
- * Language value to display name. Shared by the site's select, its share
- * page's default name when there is no title, and the extension's select, so
- * none of them can drift.
+ * Language value to display name, plain text first and the rest by name.
+ * Shared by the site's select, its share page's default name when there is no
+ * title, and the extension, so none of them can drift.
  */
-export const LANGUAGE_LABELS = {
-  cpp: "C++",
-  css: "CSS",
-  go: "Go",
-  html: "HTML",
-  java: "Java",
-  javascript: "JavaScript",
-  json: "JSON",
-  markdown: "Markdown",
-  mermaid: "Mermaid",
-  php: "PHP",
-  plaintext: "Plain text",
-  python: "Python",
-  rust: "Rust",
-  shellscript: "Shell",
-  sql: "SQL",
-  svg: "SVG",
-  typescript: "TypeScript",
-  yaml: "YAML",
-} as const satisfies Record<string, string>;
+export const LANGUAGE_LABELS: ReadonlyMap<string, string> = new Map(
+  LANGUAGES.map(({ id, label }) => [id, label] as const)
+);
 
 export function languageLabel(language: string): string | null {
-  return Object.hasOwn(LANGUAGE_LABELS, language)
-    ? LANGUAGE_LABELS[language as keyof typeof LANGUAGE_LABELS]
-    : null;
+  return LANGUAGE_LABELS.get(language) ?? null;
+}
+
+/** What a note in this language is saved as, without the dot. */
+export function languageExtension(language: string): string {
+  const known = LANGUAGES.find(({ id }) => id === language);
+  return known?.extensions[0] ?? "txt";
 }

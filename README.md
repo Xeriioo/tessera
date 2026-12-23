@@ -71,7 +71,9 @@ tess                   # pick files in a full-screen view
 tess send report.pdf --expires 7d
 tess send photos/ --encrypt
 echo "hello" | tess send -
-tess get P8D72PSF
+git diff | tess send -            # recognised as a diff
+tess send main.rs --language rust # as a snippet rather than a file
+tess get P8D72PSF                 # a snippet is coloured on a terminal, untouched in a pipe
 tess ls
 tess rm P8D72PSF
 ```

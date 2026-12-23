@@ -62,6 +62,7 @@ Because every chunk but the last is the same size, a sealed length fixes the con
 The server stores sealed descriptions without looking inside, so what goes inside is an agreement between the browser and the command line, and both write exactly this.
 
 - **The link.** `/s/{code}#{key}`, the fragment being exactly the 43-character key. A share whose key comes from a password has no fragment.
+- **A link to lines.** `/s/{code}?lines=10-20#{key}` when the key is in the link, so the fragment stays exactly the key; `#L10-L20` everywhere else. The server can then see which line numbers a link points at, and nothing of what is on them.
 - **`sealed_name`.** A sealed object holding UTF-8 JSON: `{"name": "...", "type": "..."}`, with `type` optional. `name` may carry the folders a file sat in, separated by `/`. A client writing it to disk keeps only the ordinary parts of the path, so a name cannot place a file outside the directory it was asked to write into.
 - **`sealed_details`.** The same, holding `{"title": "...", "language": "..."}`, both optional.
 - **Unknown fields are ignored**, so a later client can add one without breaking an earlier one.

@@ -11,6 +11,8 @@ pub mod client;
 pub mod config;
 pub mod expiry;
 pub mod get;
+pub mod highlight;
+pub mod language;
 pub mod link;
 pub mod login;
 pub mod logo;

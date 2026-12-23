@@ -74,7 +74,7 @@ export function useFileIntake({
     };
     const paste = (event: ClipboardEvent) => {
       const entries = pastedEntries(event.clipboardData, new Date());
-      if (enabled && entries.length > 0) {
+      if (enabled && !event.defaultPrevented && entries.length > 0) {
         event.preventDefault();
         receive(entries);
       }

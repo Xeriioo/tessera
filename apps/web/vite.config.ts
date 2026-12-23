@@ -63,6 +63,10 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  // The highlighter fetches each grammar on its own, which only a module can
+  worker: {
+    format: "es",
+  },
   server: {
     allowedHosts: [".coder.sao-x.com"],
     port: 3001,

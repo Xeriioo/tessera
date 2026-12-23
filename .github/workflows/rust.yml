@@ -103,6 +103,8 @@ jobs:
             # tests. A mixed diff always gives the wider workspace checks priority.
             cli:
               - "apps/cli/**"
+              # `tess` embeds these, and a server test compares itself to them.
+              - "packages/upload/src/languages/*.json"
               - "!**/*.md"
             cli_manifest:
               - "apps/cli/Cargo.toml"
@@ -115,6 +117,7 @@ jobs:
               - ".cargo/**"
               - ".config/nextest.toml"
               - ".github/actions/rust/**"
+              - "packages/upload/src/languages/*.json"
               - "!**/*.md"
             rust:
               - "apps/dev/**"

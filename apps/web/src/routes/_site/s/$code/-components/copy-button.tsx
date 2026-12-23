@@ -13,6 +13,19 @@ export function CopyButton({
   /** Null while the text loads: the button keeps its place, so nothing moves when it arrives. */
   text: string | null;
 }) {
+  const { copied, copy } = useCopy();
+  return (
+    <PanelButton
+      disabled={text === null}
+      icon={copied ? <Check /> : <Copy />}
+      label={copied ? m.share_copied() : m.share_copy()}
+      onClick={() => text !== null && copy(text)}
+    />
+  );
+}
+
+/** Copies, and says so for a moment. */
+export function useCopy() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -23,18 +36,10 @@ export function CopyButton({
     return () => clearTimeout(timer);
   }, [copied]);
 
-  const handleCopy = async () => {
-    if (text !== null && (await copyText(text))) {
+  const copy = async (text: string) => {
+    if (await copyText(text)) {
       setCopied(true);
     }
   };
-
-  return (
-    <PanelButton
-      disabled={text === null}
-      icon={copied ? <Check /> : <Copy />}
-      label={copied ? m.share_copied() : m.share_copy()}
-      onClick={handleCopy}
-    />
-  );
+  return { copied, copy };
 }

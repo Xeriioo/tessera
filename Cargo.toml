@@ -185,6 +185,16 @@ opt-level = 3
 [profile.release.package.sha2]
 opt-level = 3
 
+# And the crates that compile the patterns of a syntax: `tess get` does it anew
+# each time it prints a snippet. At 3, TypeScript takes 0.6 s instead of 1.2,
+# for 0.24 MB.
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.regex-syntax]
+opt-level = 3
+[profile.release.package.fancy-regex]
+opt-level = 3
+
 # The browser's build of `tessera-crypto`, made by `scripts/crypto-wasm.sh`.
 #
 # Speed over size, unlike release: the module is tens of kilobytes either way,

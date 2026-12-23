@@ -12,7 +12,7 @@ use tessera_cli::{
     client::{Asked, Changes, Client},
     config,
     expiry::{self, Expiry},
-    get, link, login, output, requests,
+    get, highlight, language, link, login, output, requests,
     send::{self, Content, Options, Recipient},
     shares,
     style::{self, DIM, ERROR, LINK, OK, SPINNER, STRONG},
@@ -97,8 +97,9 @@ struct SendArgs {
     /// Easy to guess, so it needs --password.
     #[arg(long, requires = "password")]
     name: Option<String>,
-    /// The language of a note, for its colours on the page: `rust`, `python`...
-    #[arg(long)]
+    /// The language of a note, when it is not recognised by itself: `rust`,
+    /// `py`... With one text file, sends it as a note in that language.
+    #[arg(long, value_parser = known_language)]
     language: Option<String>,
     /// Seal the content on this machine. The server never sees the key:
     /// it is the part of the link after `#`, or with --password, the
@@ -354,7 +355,10 @@ fn content(args: &mut SendArgs) -> Result<Content> {
         ));
     }
     if !paths.iter().any(|path| path.as_os_str() == "-") {
-        return Ok(Content::Files(paths));
+        return match args.language.take() {
+            Some(language) => file_as_note(args, &paths, language),
+            None => Ok(Content::Files(paths)),
+        };
     }
     if paths.len() > 1 {
         return Err(Error::Usage(
@@ -363,10 +367,57 @@ fn content(args: &mut SendArgs) -> Result<Content> {
     }
     let mut body = Vec::new();
     std::io::stdin().read_to_end(&mut body)?;
+    let language = args.language.take().or_else(|| {
+        let title = args.title.as_deref().unwrap_or_default();
+        let found = language::recognize(title, &String::from_utf8_lossy(&body))?;
+        Some(found.id.clone())
+    });
+    Ok(Content::Note { body, language })
+}
+
+/// A file keeps its name, which says its language wherever it is opened. Only
+/// a note can be told to be in another.
+fn file_as_note(args: &mut SendArgs, paths: &[PathBuf], language: String) -> Result<Content> {
+    let refuse = |reason: String| Err(Error::Usage(reason));
+    let [path] = paths else {
+        return refuse("--language goes with one file, or a note from standard input".to_owned());
+    };
+    if args.to.is_some() {
+        return refuse("a request link takes files as they are, without --language".to_owned());
+    }
+    let shown = path.display();
+    if path.is_dir() {
+        return refuse(format!(
+            "`{shown}` is a folder, and --language goes with one file"
+        ));
+    }
+    let body = std::fs::read(path)?;
+    if body.contains(&0) || std::str::from_utf8(&body).is_err() {
+        return refuse(format!(
+            "`{shown}` is not text, so it has no language; send it without --language"
+        ));
+    }
+    if args.title.is_none() {
+        args.title = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+    }
     Ok(Content::Note {
         body,
-        language: args.language.take(),
+        language: Some(language),
     })
+}
+
+/// A language as the site names it, from any name people have for it.
+fn known_language(name: &str) -> Result<String> {
+    language::by_name(name)
+        .map(|language| language.id.clone())
+        .ok_or_else(|| {
+            Error::Usage(format!(
+                "`{name}` is not a language the site knows; give its name or its extension, \
+                 like `rust` or `py`"
+            ))
+        })
 }
 
 /// Uploads, and prints the link; or for a request link, who received it.
@@ -710,7 +761,19 @@ async fn fetch(link: &str, server: Option<Url>, output: &std::path::Path) -> Res
     }
     let mut stdout = std::io::stdout();
     if let Some(note) = fetched.note {
-        stdout.write_all(&note)?;
+        if stdout.is_terminal() {
+            let text = String::from_utf8_lossy(&note);
+            let title = fetched.title.as_deref().unwrap_or_default();
+            let language = fetched
+                .language
+                .as_deref()
+                .or_else(|| language::recognize(title, &text).map(|language| language.id.as_str()));
+            let shown = highlight::for_terminal(&text, language);
+            write!(anstream::stdout(), "{shown}")?;
+        } else {
+            // Into a file or another program: exactly what was sent
+            stdout.write_all(&note)?;
+        }
     }
     for file in fetched.files {
         writeln!(stdout, "{}", file.display())?;

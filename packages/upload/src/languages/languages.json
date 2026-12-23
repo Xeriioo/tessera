@@ -1,0 +1,348 @@
+[
+  {
+    "id": "plaintext",
+    "label": "Plain text",
+    "extensions": ["txt", "text"]
+  },
+  {
+    "id": "c",
+    "label": "C",
+    "extensions": ["c"]
+  },
+  {
+    "id": "cpp",
+    "label": "C++",
+    "extensions": ["cpp", "cc", "cxx", "c++", "h", "hh", "hpp", "hxx", "ipp"]
+  },
+  {
+    "id": "csharp",
+    "label": "C#",
+    "extensions": ["cs", "csx"],
+    "names": ["c#"]
+  },
+  {
+    "id": "css",
+    "label": "CSS",
+    "extensions": ["css"]
+  },
+  {
+    "id": "dart",
+    "label": "Dart",
+    "extensions": ["dart"],
+    "interpreters": ["dart"]
+  },
+  {
+    "id": "diff",
+    "label": "Diff",
+    "extensions": ["diff", "patch"],
+    "names": ["udiff"]
+  },
+  {
+    "id": "dockerfile",
+    "label": "Dockerfile",
+    "extensions": ["dockerfile", "containerfile"],
+    "names": ["docker"],
+    "families": ["dockerfile", "containerfile"]
+  },
+  {
+    "id": "dotenv",
+    "label": "Env file",
+    "extensions": ["env"],
+    "files": [".envrc", ".flaskenv"],
+    "families": [".env"]
+  },
+  {
+    "id": "elixir",
+    "label": "Elixir",
+    "extensions": ["ex", "exs"],
+    "interpreters": ["elixir"]
+  },
+  {
+    "id": "go",
+    "label": "Go",
+    "extensions": ["go"],
+    "names": ["golang"]
+  },
+  {
+    "id": "graphql",
+    "label": "GraphQL",
+    "extensions": ["graphql", "gql", "graphqls"]
+  },
+  {
+    "id": "html",
+    "label": "HTML",
+    "extensions": ["html", "htm", "xhtml"]
+  },
+  {
+    "id": "ini",
+    "label": "INI",
+    "extensions": [
+      "ini",
+      "cfg",
+      "conf",
+      "properties",
+      "service",
+      "timer",
+      "socket",
+      "desktop"
+    ],
+    "files": [
+      ".editorconfig",
+      ".gitconfig",
+      ".gitmodules",
+      ".npmrc",
+      ".pylintrc"
+    ]
+  },
+  {
+    "id": "java",
+    "label": "Java",
+    "extensions": ["java"]
+  },
+  {
+    "id": "javascript",
+    "label": "JavaScript",
+    "extensions": ["js", "mjs", "cjs"],
+    "names": ["node"],
+    "interpreters": ["node", "nodejs"]
+  },
+  {
+    "id": "json",
+    "label": "JSON",
+    "extensions": [
+      "json",
+      "jsonc",
+      "json5",
+      "jsonl",
+      "ndjson",
+      "geojson",
+      "webmanifest",
+      "har"
+    ],
+    "files": [
+      "composer.lock",
+      "flake.lock",
+      "pipfile.lock",
+      ".babelrc",
+      ".eslintrc",
+      ".prettierrc",
+      ".swcrc"
+    ]
+  },
+  {
+    "id": "jsx",
+    "label": "JSX",
+    "extensions": ["jsx"],
+    "names": ["javascriptreact"]
+  },
+  {
+    "id": "kotlin",
+    "label": "Kotlin",
+    "extensions": ["kt", "kts"],
+    "interpreters": ["kotlin"]
+  },
+  {
+    "id": "log",
+    "label": "Log",
+    "extensions": ["log"],
+    "names": ["logs", "syslog"]
+  },
+  {
+    "id": "lua",
+    "label": "Lua",
+    "extensions": ["lua"],
+    "interpreters": ["lua", "luajit"]
+  },
+  {
+    "id": "makefile",
+    "label": "Makefile",
+    "extensions": ["mk", "mak", "make"],
+    "families": ["makefile", "gnumakefile"]
+  },
+  {
+    "id": "markdown",
+    "label": "Markdown",
+    "extensions": ["md", "markdown", "mdown", "mdx"]
+  },
+  {
+    "id": "mermaid",
+    "label": "Mermaid",
+    "extensions": ["mmd", "mermaid"]
+  },
+  {
+    "id": "nix",
+    "label": "Nix",
+    "extensions": ["nix"]
+  },
+  {
+    "id": "perl",
+    "label": "Perl",
+    "extensions": ["pl", "pm"],
+    "interpreters": ["perl"]
+  },
+  {
+    "id": "php",
+    "label": "PHP",
+    "extensions": ["php", "phtml"],
+    "interpreters": ["php"]
+  },
+  {
+    "id": "powershell",
+    "label": "PowerShell",
+    "extensions": ["ps1", "psm1", "psd1"],
+    "names": ["pwsh", "posh"],
+    "interpreters": ["pwsh", "powershell"]
+  },
+  {
+    "id": "python",
+    "label": "Python",
+    "extensions": ["py", "pyi", "pyw"],
+    "names": ["python3"],
+    "interpreters": ["python", "pypy"]
+  },
+  {
+    "id": "r",
+    "label": "R",
+    "extensions": ["r"],
+    "names": ["rlang"],
+    "files": [".rprofile"],
+    "interpreters": ["rscript"]
+  },
+  {
+    "id": "ruby",
+    "label": "Ruby",
+    "extensions": ["rb", "rake", "gemspec"],
+    "files": [
+      "gemfile",
+      "rakefile",
+      "podfile",
+      "fastfile",
+      "vagrantfile",
+      "brewfile",
+      "guardfile",
+      "config.ru"
+    ],
+    "interpreters": ["ruby"]
+  },
+  {
+    "id": "rust",
+    "label": "Rust",
+    "extensions": ["rs"]
+  },
+  {
+    "id": "scala",
+    "label": "Scala",
+    "extensions": ["scala", "sbt", "sc"],
+    "interpreters": ["scala"]
+  },
+  {
+    "id": "scss",
+    "label": "SCSS",
+    "extensions": ["scss"]
+  },
+  {
+    "id": "shellscript",
+    "label": "Shell",
+    "extensions": ["sh", "bash", "zsh", "ksh", "fish"],
+    "names": ["shell", "console", "shellsession"],
+    "files": [
+      ".bashrc",
+      ".bash_profile",
+      ".bash_aliases",
+      ".bash_logout",
+      ".profile",
+      ".zshrc",
+      ".zshenv",
+      ".zprofile",
+      ".zlogin",
+      "pkgbuild"
+    ],
+    "interpreters": ["sh", "bash", "zsh", "dash", "ksh", "ash", "fish"]
+  },
+  {
+    "id": "sql",
+    "label": "SQL",
+    "extensions": ["sql"],
+    "names": ["mysql", "postgresql", "postgres", "pgsql", "plsql", "sqlite"]
+  },
+  {
+    "id": "svelte",
+    "label": "Svelte",
+    "extensions": ["svelte"]
+  },
+  {
+    "id": "svg",
+    "label": "SVG",
+    "extensions": ["svg"]
+  },
+  {
+    "id": "swift",
+    "label": "Swift",
+    "extensions": ["swift"],
+    "interpreters": ["swift"]
+  },
+  {
+    "id": "terraform",
+    "label": "Terraform",
+    "extensions": ["tf", "tfvars", "hcl"],
+    "files": [".terraform.lock.hcl"]
+  },
+  {
+    "id": "toml",
+    "label": "TOML",
+    "extensions": ["toml"],
+    "files": [
+      "cargo.lock",
+      "poetry.lock",
+      "uv.lock",
+      "pdm.lock",
+      "pipfile",
+      "gopkg.lock"
+    ]
+  },
+  {
+    "id": "tsx",
+    "label": "TSX",
+    "extensions": ["tsx"],
+    "names": ["typescriptreact"]
+  },
+  {
+    "id": "typescript",
+    "label": "TypeScript",
+    "extensions": ["ts", "mts", "cts"],
+    "interpreters": ["deno", "bun", "tsx", "ts-node"]
+  },
+  {
+    "id": "vue",
+    "label": "Vue",
+    "extensions": ["vue"]
+  },
+  {
+    "id": "xml",
+    "label": "XML",
+    "extensions": [
+      "xml",
+      "xsd",
+      "xsl",
+      "xslt",
+      "rss",
+      "atom",
+      "plist",
+      "xaml",
+      "csproj",
+      "fsproj",
+      "vbproj",
+      "props",
+      "targets",
+      "resx",
+      "wsdl"
+    ],
+    "files": ["pom.xml"]
+  },
+  {
+    "id": "yaml",
+    "label": "YAML",
+    "extensions": ["yaml", "yml"],
+    "files": [".clang-format", ".clang-tidy", ".yamllint"]
+  }
+]

@@ -1,0 +1,506 @@
+{
+  "names": [
+    {
+      "name": "link.rs",
+      "language": "rust"
+    },
+    {
+      "name": "/blob/main/apps/web/src/main.tsx",
+      "language": "tsx"
+    },
+    {
+      "name": "docker-compose.yml",
+      "language": "yaml"
+    },
+    {
+      "name": "archive.tar.sh",
+      "language": "shellscript"
+    },
+    {
+      "name": "C:\\work\\Program.cs",
+      "language": "csharp"
+    },
+    {
+      "name": "MAIN.PY",
+      "language": "python"
+    },
+    {
+      "name": "Dockerfile",
+      "language": "dockerfile"
+    },
+    {
+      "name": "Dockerfile.dev",
+      "language": "dockerfile"
+    },
+    {
+      "name": "api.dockerfile",
+      "language": "dockerfile"
+    },
+    {
+      "name": "Makefile",
+      "language": "makefile"
+    },
+    {
+      "name": "rules.mk",
+      "language": "makefile"
+    },
+    {
+      "name": ".env",
+      "language": "dotenv"
+    },
+    {
+      "name": ".env.local",
+      "language": "dotenv"
+    },
+    {
+      "name": "prod.env",
+      "language": "dotenv"
+    },
+    {
+      "name": "Cargo.lock",
+      "language": "toml"
+    },
+    {
+      "name": "composer.lock",
+      "language": "json"
+    },
+    {
+      "name": "Gemfile",
+      "language": "ruby"
+    },
+    {
+      "name": ".zshrc",
+      "language": "shellscript"
+    },
+    {
+      "name": ".gitconfig",
+      "language": "ini"
+    },
+    {
+      "name": "nginx.service",
+      "language": "ini"
+    },
+    {
+      "name": "main.tf",
+      "language": "terraform"
+    },
+    {
+      "name": "flake.nix",
+      "language": "nix"
+    },
+    {
+      "name": "App.vue",
+      "language": "vue"
+    },
+    {
+      "name": "Page.svelte",
+      "language": "svelte"
+    },
+    {
+      "name": "Button.jsx",
+      "language": "jsx"
+    },
+    {
+      "name": "point.h",
+      "language": "cpp"
+    },
+    {
+      "name": "point.c",
+      "language": "c"
+    },
+    {
+      "name": "Main.kt",
+      "language": "kotlin"
+    },
+    {
+      "name": "App.swift",
+      "language": "swift"
+    },
+    {
+      "name": "init.lua",
+      "language": "lua"
+    },
+    {
+      "name": "main.dart",
+      "language": "dart"
+    },
+    {
+      "name": "Main.scala",
+      "language": "scala"
+    },
+    {
+      "name": "fix.patch",
+      "language": "diff"
+    },
+    {
+      "name": "deploy.ps1",
+      "language": "powershell"
+    },
+    {
+      "name": "schema.graphql",
+      "language": "graphql"
+    },
+    {
+      "name": "pom.xml",
+      "language": "xml"
+    },
+    {
+      "name": "server.log",
+      "language": "log"
+    },
+    {
+      "name": "notes.txt",
+      "language": "plaintext"
+    },
+    {
+      "name": "logo.svg",
+      "language": "svg"
+    },
+    {
+      "name": "flow.mmd",
+      "language": "mermaid"
+    },
+    {
+      "name": "README",
+      "language": null
+    },
+    {
+      "name": "/v1.2/README",
+      "language": null
+    },
+    {
+      "name": "photo.jpg",
+      "language": null
+    },
+    {
+      "name": "report.pdf",
+      "language": null
+    },
+    {
+      "name": "",
+      "language": null
+    },
+    {
+      "name": ".rs",
+      "language": null
+    },
+    {
+      "name": "env",
+      "language": null
+    },
+    {
+      "name": "dockerfile-notes.doc",
+      "language": null
+    },
+    {
+      "name": "backup.old",
+      "language": null
+    }
+  ],
+  "texts": [
+    {
+      "text": "#!/usr/bin/env python3\nx = 1\n",
+      "language": "python"
+    },
+    {
+      "text": "#!/usr/bin/env -S deno run --allow-net\nx\n",
+      "language": "typescript"
+    },
+    {
+      "text": "#!/usr/bin/python3.12 -u\nx = 1\n",
+      "language": "python"
+    },
+    {
+      "text": "#!/bin/bash\necho hi\ncd /tmp\n",
+      "language": "shellscript"
+    },
+    {
+      "text": "#!/usr/bin/env node\nx()\n",
+      "language": "javascript"
+    },
+    {
+      "text": "#!/usr/bin/env LANG=C ruby\nx\n",
+      "language": "ruby"
+    },
+    {
+      "text": "graph TD\n  A[Start] --> B{Choice}\n  B -->|yes| C[Do]\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "flowchart LR\n  a --> b\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "classDiagram\n  Animal <|-- Duck\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "stateDiagram-v2\n  [*] --> Still\n  Still --> Moving\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "erDiagram\n  A ||--o{ B : has\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "gantt\n  title A\n  section S\n  t1: 2024-01-01, 3d\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "mindmap\n  root((hi))\n    a\n    b\n",
+      "language": "mermaid"
+    },
+    {
+      "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><circle r=\"4\"/></svg>",
+      "language": "svg"
+    },
+    {
+      "text": "<?xml version=\"1.0\"?>\n<!-- icon -->\n<svg width=\"10\" height=\"10\"></svg>",
+      "language": "svg"
+    },
+    {
+      "text": "<?xml version=\"1.0\"?>\n<note><to>Tom</to></note>",
+      "language": "xml"
+    },
+    {
+      "text": "{\"a\": 1, \"b\": [2, 3]}",
+      "language": "json"
+    },
+    {
+      "text": "def f(x):\n    return x + 1\n\nprint(f(2))\n",
+      "language": "python"
+    },
+    {
+      "text": "async def main() -> None:\n    await run()\n",
+      "language": "python"
+    },
+    {
+      "text": "const a = 1;\nfunction f() { console.log(a); }\nexport default f;\n",
+      "language": "javascript"
+    },
+    {
+      "text": "export default function App() {\n  const name = 'a';\n  return <p className=\"x\">{name}</p>;\n}\n",
+      "language": "jsx"
+    },
+    {
+      "text": "interface A { b: string }\nexport type C = A;\n",
+      "language": "typescript"
+    },
+    {
+      "text": "interface Props { label: string }\nexport function Tag({ label }: Props) {\n  return <span>{label}</span>;\n}\n",
+      "language": "tsx"
+    },
+    {
+      "text": "fn main() {\n    let mut x = 1;\n    println!(\"{}\", x);\n}\n",
+      "language": "rust"
+    },
+    {
+      "text": "fn main() {\n    println!(\"hi\");\n}\n",
+      "language": "rust"
+    },
+    {
+      "text": "package main\n\nimport (\n\t\"fmt\"\n)\n\nfunc main() { fmt.Println(\"x\") }\n",
+      "language": "go"
+    },
+    {
+      "text": "#include <stdio.h>\nint main() { return 0; }\n",
+      "language": "c"
+    },
+    {
+      "text": "#include <iostream>\nint main() { std::cout << 1; }\n",
+      "language": "cpp"
+    },
+    {
+      "text": "using System;\n\nnamespace App;\n\nclass P { static void Main() => Console.WriteLine(1); }\n",
+      "language": "csharp"
+    },
+    {
+      "text": "public class Main {\n  public static void main(String[] args) {\n    System.out.println(\"x\");\n  }\n}\n",
+      "language": "java"
+    },
+    {
+      "text": "data class User(val name: String)\n\nfun main() {\n    println(User(\"a\"))\n}\n",
+      "language": "kotlin"
+    },
+    {
+      "text": "import SwiftUI\n\nstruct Home: View {\n  var body: some View { Text(\"a\") }\n}\n",
+      "language": "swift"
+    },
+    {
+      "text": "case class User(name: String)\n\ndef hello(u: User): String = u.name\n",
+      "language": "scala"
+    },
+    {
+      "text": "import 'package:flutter/material.dart';\n\nvoid main() => runApp(const App());\n",
+      "language": "dart"
+    },
+    {
+      "text": "require \"json\"\n\nclass A\n  def b\n    puts 1\n  end\nend\n",
+      "language": "ruby"
+    },
+    {
+      "text": "local M = {}\n\nfunction M.add(a, b)\n  return a + b\nend\n\nreturn M\n",
+      "language": "lua"
+    },
+    {
+      "text": "use strict;\nmy $a = 1;\nprint $a;\n",
+      "language": "perl"
+    },
+    {
+      "text": "defmodule A do\n  def b, do: :ok\nend\n",
+      "language": "elixir"
+    },
+    {
+      "text": "library(ggplot2)\nx <- c(1, 2)\n",
+      "language": "r"
+    },
+    {
+      "text": "SELECT id, name FROM users WHERE id = 1 ORDER BY name;\n",
+      "language": "sql"
+    },
+    {
+      "text": "select id from users;\n",
+      "language": "sql"
+    },
+    {
+      "text": "create table a (\n  id int primary key\n);\n",
+      "language": "sql"
+    },
+    {
+      "text": "<!doctype html>\n<html><body><div class=\"a\">hi</div></body></html>\n",
+      "language": "html"
+    },
+    {
+      "text": "<script setup>\nconst a = 1;\n</script>\n\n<template>\n  <p>{{ a }}</p>\n</template>\n",
+      "language": "vue"
+    },
+    {
+      "text": "<script>\n  let on = true;\n</script>\n\n{#if on}\n  <p>on</p>\n{/if}\n",
+      "language": "svelte"
+    },
+    {
+      "text": "<?php\n$a = 1;\necho $a;\n",
+      "language": "php"
+    },
+    {
+      "text": "# Title\n\nSome *text* here.\n\n- a\n- b\n",
+      "language": "markdown"
+    },
+    {
+      "text": "# Use\n\nRun this:\n\n```js\nconst a = 1;\nfunction f() {}\nconsole.log(a);\n```\n",
+      "language": "markdown"
+    },
+    {
+      "text": ".card {\n  color: red;\n  margin: 0 4px;\n}\n",
+      "language": "css"
+    },
+    {
+      "text": "$gap: 4px;\n\n.card {\n  color: red;\n  margin: $gap 4px;\n}\n",
+      "language": "scss"
+    },
+    {
+      "text": "cd /srv\ngit pull\nexport TAG=$(git describe)\n",
+      "language": "shellscript"
+    },
+    {
+      "text": "Get-ChildItem -Recurse | Where-Object { $_.Length -gt 1MB }\n",
+      "language": "powershell"
+    },
+    {
+      "text": "# build\nFROM node:24 AS build\nWORKDIR /app\nCOPY . .\nRUN npm ci && \\\n  npm run build\n",
+      "language": "dockerfile"
+    },
+    {
+      "text": ".PHONY: build\n\nbuild: main.o\n\tcc -o app main.o\n",
+      "language": "makefile"
+    },
+    {
+      "text": "# database\nDB_HOST=localhost\nDB_PORT=5432\n",
+      "language": "dotenv"
+    },
+    {
+      "text": "[package]\nname = \"tess\"\nversion = \"1.0\"\n",
+      "language": "toml"
+    },
+    {
+      "text": "[Unit]\nDescription=Backup\n\n[Service]\nExecStart=/usr/bin/backup\n",
+      "language": "ini"
+    },
+    {
+      "text": "services:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"\n",
+      "language": "yaml"
+    },
+    {
+      "text": "resource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"logs\"\n}\n",
+      "language": "terraform"
+    },
+    {
+      "text": "{ pkgs ? import <nixpkgs> {} }:\npkgs.mkShell { buildInputs = [ pkgs.git ]; }\n",
+      "language": "nix"
+    },
+    {
+      "text": "type Query {\n  user(id: ID!): User\n}\n",
+      "language": "graphql"
+    },
+    {
+      "text": "query Me($id: ID!) {\n  user(id: $id) { name }\n}\n",
+      "language": "graphql"
+    },
+    {
+      "text": "diff --git a/x.rs b/x.rs\n--- a/x.rs\n+++ b/x.rs\n@@ -1 +1 @@\n-fn a() {}\n+fn b() -> u8 { 1 }\n",
+      "language": "diff"
+    },
+    {
+      "text": "@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 2;\n",
+      "language": "diff"
+    },
+    {
+      "text": "2026-01-05 10:12:01 INFO started\n2026-01-05 10:12:02 ERROR no such file\n  at main\n",
+      "language": "log"
+    },
+    {
+      "text": "package main\r\n\r\nfunc main() {\r\n}\r\n",
+      "language": "go"
+    },
+    {
+      "text": "hi",
+      "language": null
+    },
+    {
+      "text": "",
+      "language": null
+    },
+    {
+      "text": "   \n  ",
+      "language": null
+    },
+    {
+      "text": "just some english prose with nothing special in it",
+      "language": null
+    },
+    {
+      "text": "Hi Tom,\n\nCould you select the photos from the trip? Update the list and delete from it what you don't like.\n",
+      "language": null
+    },
+    {
+      "text": "Shopping:\n- milk\n- eggs\n- bread\n",
+      "language": null
+    },
+    {
+      "text": "key: value\nother: thing\n",
+      "language": null
+    },
+    {
+      "text": "Timeline for the project is short.\nPie is good.\n",
+      "language": null
+    },
+    {
+      "text": "Set-Cookie headers, and a class of their own (it depends)",
+      "language": null
+    }
+  ]
+}

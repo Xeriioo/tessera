@@ -68,6 +68,12 @@ test("a link-keyed share opens only with the full link", async ({
   await expect(visitor.getByText(snippet)).toBeVisible();
   await expect(visitor.getByText("End-to-end encrypted").first()).toBeVisible();
 
+  // Lines go beside the key, which stays exactly as it was sent
+  await visitor.goto(`/s/${code}?lines=1${fragment}`);
+  await expect(visitor.locator("[data-linked]")).toHaveCount(1);
+  await expect(visitor.getByText("Line 1", { exact: true })).toBeVisible();
+  expect(new URL(visitor.url()).hash).toBe(fragment);
+
   // Without the fragment the server has nothing to decrypt with.
   await visitor.goto(`/s/${code}`);
   await expect(visitor.getByText("This link is incomplete")).toBeVisible();

@@ -75,7 +75,7 @@ pub fn place(input: &str, server: Option<&Url>) -> Result<Place> {
     }
     let key = url
         .fragment()
-        .filter(|fragment| !fragment.is_empty())
+        .filter(|fragment| !fragment.is_empty() && !points_at_lines(fragment))
         .map(|fragment| {
             ShareKey::parse(fragment).map_err(|_| {
                 Error::Usage(
@@ -85,6 +85,20 @@ pub fn place(input: &str, server: Option<&Url>) -> Result<Place> {
         })
         .transpose()?;
     Ok(Place::Share(Target { server, code, key }))
+}
+
+/// Whether `fragment` is one the share page writes to point at lines, `L10`,
+/// `L10-L20` or `F2-L10`, rather than a key.
+fn points_at_lines(fragment: &str) -> bool {
+    let number = |text: &str, letter: char| {
+        let digits = text.strip_prefix(letter).unwrap_or_default();
+        !digits.is_empty() && digits.len() < 8 && digits.bytes().all(|b| b.is_ascii_digit())
+    };
+    let lines = match fragment.split_once('-') {
+        Some((file, lines)) if number(file, 'F') => lines,
+        _ => fragment,
+    };
+    lines.split('-').count() <= 2 && lines.split('-').all(|line| number(line, 'L'))
 }
 
 /// Reads `input` as a share's link, or as its code on `server`.
@@ -232,6 +246,18 @@ mod tests {
     fn a_cut_off_key_is_said_to_be_one() {
         let refusal = parse("https://files.example/s/0ZPQ4M7K#BwcHBwcH", None).unwrap_err();
         assert!(refusal.to_string().contains("cut off"), "{refusal}");
+    }
+
+    #[test]
+    fn a_link_to_some_lines_is_a_link_to_the_share() {
+        for end in ["#L10", "#L10-L20", "#F2-L10-L20", "?lines=10-20"] {
+            let target = parse(&format!("https://files.example/s/0ZPQ4M7K{end}"), None).unwrap();
+            assert_eq!(target.code, "0ZPQ4M7K", "{end}");
+            assert!(target.key.is_none(), "{end}");
+        }
+        let link = format!("https://files.example/s/0ZPQ4M7K?lines=10-20#{KEY}");
+        assert_eq!(parse(&link, None).unwrap().key.unwrap().encode(), KEY);
+        assert!(parse("https://files.example/s/0ZPQ4M7K#L10-", None).is_err());
     }
 
     #[test]

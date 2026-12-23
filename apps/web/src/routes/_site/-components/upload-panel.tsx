@@ -223,6 +223,7 @@ function FormTabs({
             }
             initialTitle={shared?.kind === "code" ? shared.title : undefined}
             onSubmit={flow.sendCode}
+            open={!flow.busy}
           />
         </Suspense>
       </TabsContent>
@@ -395,9 +396,10 @@ function useLanded(done: boolean, files: boolean): boolean {
 function CodeUploadFormSkeleton() {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex h-7 items-center justify-between">
-        <Skeleton className="h-4 w-16" />
-        <Skeleton className="h-7 w-32" />
+      <div className="flex gap-1.5">
+        <Skeleton className="h-8 flex-1" />
+        <Skeleton className="h-8 w-36" />
+        <Skeleton className="size-8" />
       </div>
       <Skeleton className="h-[300px] w-full" />
     </div>

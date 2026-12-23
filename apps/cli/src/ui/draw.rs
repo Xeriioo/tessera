@@ -13,8 +13,8 @@ use unicode_width::UnicodeWidthChar as _;
 
 use super::{
     app::{
-        App, Ask, Button, Compose, ComposeField, Confirm, Field, Form, Hit, LANGUAGES, Menu, Modal,
-        Prompt, SETTINGS, Setting, SignIn, Tab, Tone, Transfer, tilde,
+        App, Ask, Button, Compose, ComposeField, Confirm, Field, Form, Hit, Menu, Modal, Prompt,
+        SETTINGS, Setting, SignIn, Tab, Tone, Transfer, tilde,
     },
     dots,
     files::{Marked, Row},
@@ -2055,17 +2055,17 @@ fn draw_compose(compose: &Compose, frame: &mut Frame<'_>, area: Rect, hits: &mut
             title_row.y,
         ));
     }
-    let picked = LANGUAGES.get(compose.language).copied().unwrap_or_default();
-    let language = match (compose.language, compose.language()) {
-        (0, Some(found)) => format!("from the title: {found}"),
-        (0, None) => "none".to_owned(),
-        _ => picked.to_owned(),
+    let (language, how) = match (compose.picked(), compose.language()) {
+        (Some(picked), _) => (picked.label.as_str(), ""),
+        (None, Some(found)) => (found.label.as_str(), " auto"),
+        (None, None) => ("auto", ""),
     };
     frame.render_widget(
         Line::from(vec![
             label(ComposeField::Language, "Language"),
             Span::styled("‹ ", Style::new().fg(accent())),
             Span::raw(language),
+            Span::styled(how, dim()),
             Span::styled(" ›", Style::new().fg(accent())),
         ]),
         Rect {

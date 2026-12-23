@@ -17,6 +17,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { AudioPlayer } from "@/components/audio-player/audio-player";
+import { useLineLink } from "@/components/code-view/use-line-link";
 import { VideoPlayer } from "@/components/video-player/video-player";
 import { EASE_OUT } from "@/lib/motion";
 import * as m from "@/paraglide/messages";
@@ -25,7 +26,9 @@ import { FileTile, tileMarkOf } from "@/routes/_site/-components/file-tile";
 import { PreviewPlaceholder } from "./file-previews/preview-placeholder";
 import { SvgPreview } from "./file-previews/svg-preview";
 import { PdfPages, usePdf } from "./pdf-pages";
+import { TextReader } from "./text-preview";
 import { SHARES_PHOTOS, usePicture } from "./use-picture";
+import { useTextContent } from "./use-text-content";
 import { useViewerGestures } from "./use-viewer-gestures";
 import type { ViewerMotion } from "./use-viewer-gestures";
 import type { ViewedFile } from "./viewed-file";
@@ -377,7 +380,30 @@ function OtherSlide({ file, room }: { file: ViewedFile; room: Box }) {
       </div>
     );
   }
+  if (file.kind === "code") {
+    return <CodeSlide file={file} />;
+  }
   return <DocumentSlide file={file} />;
+}
+
+function CodeSlide({ file }: { file: ViewedFile }) {
+  const content = useTextContent({ name: file.name, url: file.url });
+  const link = useLineLink({ file: file.place });
+  if (content.status === "ready") {
+    return (
+      <div
+        className="size-full max-w-5xl select-text overflow-hidden border-raised-border bg-raised max-sm:border-y sm:rounded-[1.125rem] sm:border"
+        data-viewer-own
+      >
+        <TextReader content={content} fill link={link} />
+      </div>
+    );
+  }
+  return content.status === "loading" ? (
+    <LoadingSlide />
+  ) : (
+    <NoPreview file={file} />
+  );
 }
 
 function DocumentSlide({ file }: { file: ViewedFile }) {
@@ -389,13 +415,22 @@ function DocumentSlide({ file }: { file: ViewedFile }) {
       </div>
     );
   }
-  if (state.status === "loading") {
-    return (
-      <div className="w-full *:border-0 *:bg-transparent">
-        <PreviewPlaceholder />
-      </div>
-    );
-  }
+  return state.status === "loading" ? (
+    <LoadingSlide />
+  ) : (
+    <NoPreview file={file} />
+  );
+}
+
+function LoadingSlide() {
+  return (
+    <div className="w-full *:border-0 *:bg-transparent">
+      <PreviewPlaceholder />
+    </div>
+  );
+}
+
+function NoPreview({ file }: { file: ViewedFile }) {
   return (
     <div className="flex flex-col items-center gap-3 text-muted-foreground text-sm">
       <FileTile

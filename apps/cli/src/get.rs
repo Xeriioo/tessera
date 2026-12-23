@@ -27,6 +27,8 @@ pub struct Fetched {
     pub files: Vec<PathBuf>,
     /// A note's text, or the address a link leads to. Not written anywhere.
     pub note: Option<Vec<u8>>,
+    /// The language of a note, as its author or its text says.
+    pub language: Option<String>,
     /// What its uploader called it.
     pub title: Option<String>,
     /// What its uploader wrote to go with it.
@@ -40,6 +42,8 @@ pub struct Seen {
     pub share: Described,
     /// Its title, opened when it was sealed.
     pub title: Option<String>,
+    /// A note's language, opened when it was sealed.
+    pub language: Option<String>,
     /// Its files, with their names opened when they were sealed.
     pub files: Vec<SeenFile>,
 }
@@ -86,9 +90,12 @@ async fn opened(
     } else {
         client.describe(code, presented.as_deref()).await?
     };
-    let title = match (&key, &share.sealed_details) {
-        (Some(key), Some(sealed)) => names::open::<SealedDetails>(key, sealed)?.title,
-        _ => share.title.clone(),
+    let SealedDetails { title, language } = match (&key, &share.sealed_details) {
+        (Some(key), Some(sealed)) => names::open(key, sealed)?,
+        _ => SealedDetails {
+            title: share.title.clone(),
+            language: share.language.clone(),
+        },
     };
     let files = share
         .files
@@ -110,6 +117,7 @@ async fn opened(
         Seen {
             share,
             title,
+            language,
             files,
         },
         key,
@@ -140,6 +148,7 @@ pub async fn get(
     let ticket = unlock_when_scanned(client, code, presented.as_deref()).await?;
     let mut fetched = Fetched {
         title: seen.title,
+        language: seen.language,
         message: seen.share.message,
         ..Fetched::default()
     };

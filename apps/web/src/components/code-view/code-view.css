@@ -1,0 +1,109 @@
+/*
+ * Lines of code. Plain classes rather than utilities: there are thousands of
+ * these elements, and each one repeats its classes.
+ */
+.code-view {
+  --code-surface: var(--panel);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.3125rem;
+  tab-size: 4;
+}
+
+.code-token {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style, inherit);
+  font-weight: var(--shiki-light-font-weight, inherit);
+}
+
+.dark .code-token {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style, inherit);
+  font-weight: var(--shiki-dark-font-weight, inherit);
+}
+
+/* The digits of the last line, and room on both sides */
+.code-lines {
+  --code-gutter: calc(var(--code-digits) * 1ch + 1.75rem);
+  width: calc(var(--code-gutter) + var(--code-columns) * 1ch + 1rem);
+  min-width: 100%;
+  padding-block: 0.75rem;
+  white-space: pre;
+}
+
+.code-lines[data-wrap] {
+  width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Skipped off the screen: a megabyte of lines is not laid out at once */
+.code-chunk {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--code-chunk-lines) * 1.3125rem);
+}
+
+/* As tall as its lines will be, so nothing moves when they replace it */
+.code-chunk-plain {
+  padding-inline: var(--code-gutter) 1rem;
+}
+
+.code-line {
+  display: flex;
+  background: var(--code-row, transparent);
+}
+
+.code-line-text {
+  flex: 1;
+  min-width: 0;
+  padding-right: 1rem;
+}
+
+/* Written by the style sheet, so selecting code does not select numbers */
+.code-number {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: var(--code-gutter);
+  padding-right: 0.875rem;
+  background: var(--code-row, var(--code-surface));
+  color: var(--muted-foreground);
+  text-align: right;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+
+.code-number::before {
+  content: attr(data-line);
+}
+
+.code-number:hover,
+.code-line[data-linked] .code-number {
+  color: var(--foreground);
+}
+
+.code-number:focus-visible {
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.code-line[data-mark="added"] {
+  --code-row: color-mix(in oklab, var(--code-surface), var(--success) 13%);
+}
+
+.code-line[data-mark="removed"] {
+  --code-row: color-mix(in oklab, var(--code-surface), var(--destructive) 12%);
+}
+
+.code-line[data-mark="hunk"] {
+  --code-row: color-mix(in oklab, var(--code-surface), var(--foreground) 5%);
+}
+
+.code-line[data-linked] {
+  --code-row: color-mix(in oklab, var(--code-surface), var(--primary) 8%);
+}
+
+.code-line[data-linked] .code-number {
+  box-shadow: inset 2px 0 0 var(--primary);
+}

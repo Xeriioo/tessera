@@ -48,8 +48,10 @@ Signed-in tests go in a `test.describe(..., { tag: "@authenticated" }, ...)` blo
 `upload.spec.ts`, all anonymous:
 
 - The home page does not load CodeMirror before the code tab is touched. Guards the lazy loading in `upload-panel.tsx`; it fails if someone turns `CodeUploadForm` back into a static import
-- Once a language is detected, the editor loads its grammar and highlights. Guards the dynamic grammar loading in `code-upload-form.tsx`
+- Once a language is detected, the editor loads its grammar and highlights. Guards the dynamic grammar loading in `lib/editor-grammars.ts`
 - Upload a snippet → code → retrieve it in another tab → delete
+- Upload a source file → open it at `#L150-L152`: coloured, those lines marked and in view; choosing another line moves the link
+- Drop a source file on the editor: its text, name and language are taken
 - Upload a file → code → retrieve it in another tab → delete
 
 `auth.spec.ts`:
@@ -63,7 +65,7 @@ Signed-in tests go in a `test.describe(..., { tag: "@authenticated" }, ...)` blo
 
 `encrypted-share.spec.ts`, anonymous (needs `TESSERA_FEATURES__ENCRYPTION=true`):
 
-- A link-keyed snippet: the result URL carries the key after `#`, no request body sent to `/api/` contains the plaintext, the full link opens it, and the link without the fragment shows "This link is incomplete"
+- A link-keyed snippet: the result URL carries the key after `#`, no request body sent to `/api/` contains the plaintext, the full link opens it, `?lines=1` marks a line and leaves the key alone, and the link without the fragment shows "This link is incomplete"
 - A password-keyed snippet: no request body contains the plaintext or the password, a wrong password is refused, the right one opens it
 
 Assertions use English strings; `playwright.config.ts` pins the locale to `en` with the `PARAGLIDE_LOCALE` cookie. Prefer semantic queries such as `getByRole` and `getByLabel`, and add a `data-testid` only when those cannot find it.

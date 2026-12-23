@@ -42,6 +42,7 @@ pub mod device;
 pub mod extract;
 pub mod gate;
 pub mod health;
+pub mod language;
 pub mod llms;
 pub mod logs;
 pub mod meter;

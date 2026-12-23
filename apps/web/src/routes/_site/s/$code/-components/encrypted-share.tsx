@@ -3,10 +3,11 @@ import type { components } from "@tessera/api/schema";
 import { ShareKey, openBytes, ready } from "@tessera/crypto";
 import { toast } from "@tessera/ui/components/toast";
 import { formatBytes } from "@tessera/ui/lib/format";
-import { languageLabel } from "@tessera/upload/languages";
+import { languageExtension, languageLabel } from "@tessera/upload/languages";
 import { Eye } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { useLineLink } from "@/components/code-view/use-line-link";
 import { DotReveal } from "@/components/dots/dot-reveal";
 import {
   Panel,
@@ -15,6 +16,7 @@ import {
   PanelSkeleton,
   PanelBase,
 } from "@/components/panel";
+import type { PanelWidth } from "@/components/panel";
 import { PanelButton } from "@/components/panel-button";
 import { useShareTicket } from "@/hooks/use-share";
 import { buildTransferUrl } from "@/lib/api/share";
@@ -27,6 +29,7 @@ import {
 } from "@/lib/download/encrypted";
 import { canSaveStreams, openSaveTarget } from "@/lib/download/save-stream";
 import { zipLength, zipStream } from "@/lib/download/zip";
+import { parseLineFragment } from "@/lib/line-link";
 import * as m from "@/paraglide/messages";
 import { FileHero, TileHero } from "@/routes/_site/-components/file-tile";
 
@@ -42,6 +45,7 @@ import { StatusCard } from "./status-card";
 import { TextPreview } from "./text-preview";
 import type { TextContent } from "./use-text-content";
 import { useTextContent } from "./use-text-content";
+import { viewedKindOf } from "./viewed-file";
 
 type PublicShare = components["schemas"]["PublicShareResponse"];
 
@@ -126,6 +130,7 @@ export function EncryptedShare({
       opened={opened.share}
       password={password}
       shareKey={opened.key}
+      keyInFragment={!passwordKey}
     />
   );
 }
@@ -140,7 +145,8 @@ function openWithKey(data: PublicShare, passwordKey?: ShareKey): Opening {
   let key = passwordKey;
   if (!key) {
     const fragment = window.location.hash.slice(1);
-    if (!fragment) {
+    // Lines alone: the key was cut off, by someone used to other shares
+    if (!fragment || parseLineFragment(fragment)) {
       return { status: "missing" };
     }
     try {
@@ -159,6 +165,8 @@ function openWithKey(data: PublicShare, passwordKey?: ShareKey): Opening {
 interface OpenedProps {
   code: string;
   data: PublicShare;
+  /** The link holds the key, so the address is not free to point at lines. */
+  keyInFragment: boolean;
   opened: OpenedShare;
   password?: string;
   shareKey: ShareKey;
@@ -168,27 +176,35 @@ interface OpenedProps {
  * A note. A one-time one waits for a click: fetching it spends the only
  * retrieval, the same as a plain share's.
  */
-function SealedText({ code, data, opened, password, shareKey }: OpenedProps) {
+function SealedText({
+  code,
+  data,
+  keyInFragment,
+  opened,
+  password,
+  shareKey,
+}: OpenedProps) {
   const oneTime = data.uses_remaining === 1;
   const [requested, setRequested] = useState(false);
   const hidden = oneTime && !requested;
   const ticket = useShareTicket(code, password, !hidden);
-  const { content, failed } = useSealedText({
+  const link = useLineLink({ keyInFragment });
+  const { blob, content, failed } = useSealedText({
     code,
-    language: opened.language,
+    opened,
     shareKey,
     ticket: ticket.data?.ticket,
   });
+  const spoken =
+    content.status === "ready" ? content.language : opened.language;
   const language =
-    opened.language && opened.language !== "plaintext"
-      ? languageLabel(opened.language)
-      : null;
+    spoken && spoken !== "plaintext" ? languageLabel(spoken) : null;
   const copyable =
     !ticket.isError &&
     (content.status === "loading" || content.status === "ready");
 
   return (
-    <Panel width={hidden ? "narrow" : "text"}>
+    <Panel width={sealedTextWidth(hidden, language !== null)}>
       <PanelTop>
         {hidden && <TileHero mark="note" />}
         <PanelHeading title={opened.title || m.share_untitled_text()}>
@@ -198,7 +214,7 @@ function SealedText({ code, data, opened, password, shareKey }: OpenedProps) {
           <TextPreview
             content={ticket.isError ? { status: "error" } : content}
             errorMessage={failed ? m.share_decrypt_failed() : undefined}
-            language={opened.language}
+            link={link}
           />
         )}
       </PanelTop>
@@ -214,7 +230,18 @@ function SealedText({ code, data, opened, password, shareKey }: OpenedProps) {
           </>
         )}
         {!hidden && copyable && (
-          <CopyButton text={content.status === "ready" ? content.code : null} />
+          <div className="grid grid-cols-2 gap-2">
+            <CopyButton
+              text={content.status === "ready" ? content.code : null}
+            />
+            <DownloadButton
+              onClick={() =>
+                blob && downloadBlob(noteName(opened, code, spoken), blob)
+              }
+              secondary
+              state={blob ? "idle" : "preparing"}
+            />
+          </div>
         )}
         <ShareTerms
           encrypted
@@ -226,18 +253,37 @@ function SealedText({ code, data, opened, password, shareKey }: OpenedProps) {
   );
 }
 
+function sealedTextWidth(hidden: boolean, isCode: boolean): PanelWidth {
+  if (hidden) {
+    return "narrow";
+  }
+  return isCode ? "code" : "text";
+}
+
+/** What a note is saved as, the way the server names one it can read. */
+function noteName(
+  { title }: OpenedShare,
+  code: string,
+  language = "plaintext"
+): string {
+  const stem = baseName(title?.trim() ?? "") || code;
+  return /[^.]\.[^.]+$/u.test(stem)
+    ? stem
+    : `${stem}.${languageExtension(language)}`;
+}
+
 /** A sealed note, fetched whole and opened here: `/raw` will not serve it. */
 function useSealedText({
   code,
-  language,
+  opened,
   shareKey,
   ticket,
 }: {
   code: string;
-  language?: string;
+  opened: OpenedShare;
   shareKey: ShareKey;
   ticket?: string;
-}): { content: TextContent; failed: boolean } {
+}): { blob?: Blob; content: TextContent; failed: boolean } {
   const text = useQuery({
     enabled: ticket !== undefined,
     queryFn: async () => {
@@ -256,8 +302,14 @@ function useSealedText({
     staleTime: Number.POSITIVE_INFINITY,
   });
   const url = useObjectUrl(text.data);
-  const content = useTextContent({ language, sizeBytes: text.data?.size, url });
+  const content = useTextContent({
+    language: opened.language,
+    name: opened.title,
+    sizeBytes: text.data?.size,
+    url,
+  });
   return {
+    blob: text.data,
     content: text.isError ? { status: "error" } : content,
     failed: text.isError,
   };
@@ -272,17 +324,36 @@ function previewFor(
   if (!file || several || oneTime || file.plainBytes > MAX_PREVIEW_BYTES) {
     return null;
   }
-  const Component = resolveFilePreview(baseName(file.path));
+  const name = baseName(file.path);
+  if (viewedKindOf(name, file.plainBytes) === "code") {
+    return { Component: null, file };
+  }
+  const Component = resolveFilePreview(name);
   return Component ? { Component, file } : null;
 }
 
-function SealedFiles({ code, data, opened, password, shareKey }: OpenedProps) {
+function SealedFiles({
+  code,
+  data,
+  keyInFragment,
+  opened,
+  password,
+  shareKey,
+}: OpenedProps) {
   const oneTime = data.uses_remaining === 1;
   const [single] = opened.files;
   const several = opened.files.length > 1;
   const preview = previewFor(single, several, oneTime);
   const ticket = useShareTicket(code, password, preview !== null);
   const [busy, setBusy] = useState(false);
+  const shown = useOpenedFile({
+    code,
+    file: preview?.file,
+    shareKey,
+    ticket: ticket.data?.ticket,
+  });
+  const text = useShownText(preview, shown, ticket.isError);
+  const link = useLineLink({ keyInFragment });
 
   // Spends the retrieval on the first download, not on page load
   const getTicket = async () => {
@@ -333,25 +404,21 @@ function SealedFiles({ code, data, opened, password, shareKey }: OpenedProps) {
   };
 
   return (
-    <Panel width={preview || several ? "media" : "narrow"}>
+    <Panel width={sealedFilesWidth(preview, several)}>
       <PanelTop>
-        {preview && !ticket.isError && (
-          <SealedPreview
-            code={code}
-            file={preview.file}
+        {!text && (
+          <SealedFront
+            failed={ticket.isError}
             launched={busy}
+            opened={shown}
             preview={preview}
-            shareKey={shareKey}
-            ticket={ticket.data?.ticket}
+            single={several ? undefined : single}
           />
         )}
-        {single && !several && (!preview || ticket.isError) && (
-          <FileHero filename={baseName(single.path)} launched={busy} />
-        )}
-        {several && <TileHero launched={busy} mark="archive" />}
         <PanelHeading title={filesTitle(opened)}>
           <p>{filesDetails(opened)}</p>
         </PanelHeading>
+        {text && <TextPreview content={text} link={link} />}
       </PanelTop>
       <PanelBase>
         {several && (
@@ -367,13 +434,19 @@ function SealedFiles({ code, data, opened, password, shareKey }: OpenedProps) {
         )}
         {oneTime && <OneTimeNotice>{m.share_one_time_file()}</OneTimeNotice>}
         {single && (
-          <DownloadButton
-            all={several}
-            onClick={() =>
-              several ? handleDownloadAll() : handleDownloadFile(single)
-            }
-            state={busy ? "decrypting" : "idle"}
-          />
+          <div className="grid auto-cols-fr gap-2 has-[>button~button]:grid-cols-2">
+            {text && (
+              <CopyButton text={text.status === "ready" ? text.code : null} />
+            )}
+            <DownloadButton
+              all={several}
+              onClick={() =>
+                several ? handleDownloadAll() : handleDownloadFile(single)
+              }
+              secondary={text !== null}
+              state={busy ? "decrypting" : "idle"}
+            />
+          </div>
         )}
         <ShareTerms
           encrypted
@@ -410,36 +483,105 @@ function filesDetails(opened: OpenedShare): string {
   return parts.join(" · ");
 }
 
-/** One file opened into memory and shown, the way a plain share's preview is. */
-function SealedPreview({
+function sealedFilesWidth(
+  preview: ReturnType<typeof previewFor>,
+  several: boolean
+): PanelWidth {
+  if (preview && !preview.Component) {
+    return "code";
+  }
+  return preview || several ? "media" : "narrow";
+}
+
+/**
+ * The source file on the page. `null` when the share is something else, or
+ * when a file named like source code has something else inside.
+ */
+function useShownText(
+  preview: ReturnType<typeof previewFor>,
+  opened: { failed: boolean; url?: string },
+  failed: boolean
+): TextContent | null {
+  const isCode = preview !== null && preview.Component === null;
+  const text = useTextContent({
+    name: preview && baseName(preview.file.path),
+    url: isCode ? opened.url : undefined,
+  });
+  const unreadable = failed || opened.failed || text.status === "binary";
+  return isCode && !unreadable ? text : null;
+}
+
+/** What is above the name: a preview, or an icon when there is none. */
+function SealedFront({
+  failed,
+  launched,
+  opened,
+  preview,
+  single,
+}: {
+  /** The ticket was refused. */
+  failed: boolean;
+  /** The download is under way. */
+  launched: boolean;
+  opened: { failed: boolean; url?: string };
+  preview: ReturnType<typeof previewFor>;
+  /** Unset when there are several. */
+  single?: OpenedFile;
+}) {
+  if (!single) {
+    return <TileHero launched={launched} mark="archive" />;
+  }
+  const name = baseName(single.path);
+  return preview?.Component && !failed ? (
+    <SealedPreview
+      Component={preview.Component}
+      launched={launched}
+      name={name}
+      opened={opened}
+    />
+  ) : (
+    <FileHero filename={name} launched={launched} />
+  );
+}
+
+/** One file opened into memory, for the page to show. */
+function useOpenedFile({
   code,
   file,
-  launched,
-  preview,
   shareKey,
   ticket,
 }: {
   code: string;
-  file: OpenedFile;
-  /** The download is under way. */
-  launched: boolean;
-  preview: { Component: FilePreviewComponent };
+  file?: OpenedFile;
   shareKey: ShareKey;
   ticket?: string;
-}) {
+}): { failed: boolean; url?: string } {
   const blob = useQuery({
-    enabled: ticket !== undefined,
+    enabled: ticket !== undefined && file !== undefined,
     queryFn: () =>
-      openedFileBlob(code, shareKey, file, () =>
+      openedFileBlob(code, shareKey, file as OpenedFile, () =>
         Promise.resolve(ticket as string)
       ),
-    queryKey: ["sealed-preview", code, file.index],
+    queryKey: ["sealed-preview", code, file?.index],
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const url = useObjectUrl(blob.data);
-  const name = baseName(file.path);
+  return { failed: blob.isError, url: useObjectUrl(blob.data) };
+}
 
-  if (blob.isError) {
+/** An opened file, shown the way a plain share's preview is. */
+function SealedPreview({
+  Component,
+  launched,
+  name,
+  opened,
+}: {
+  Component: FilePreviewComponent;
+  /** The download is under way. */
+  launched: boolean;
+  name: string;
+  opened: { failed: boolean; url?: string };
+}) {
+  if (opened.failed) {
     return (
       <>
         <FileHero filename={name} />
@@ -449,12 +591,12 @@ function SealedPreview({
       </>
     );
   }
-  if (!url) {
+  if (!opened.url) {
     return <PreviewPlaceholder />;
   }
   return (
     <DotReveal launched={launched}>
-      <preview.Component filename={name} url={url} />
+      <Component filename={name} url={opened.url} />
     </DotReveal>
   );
 }

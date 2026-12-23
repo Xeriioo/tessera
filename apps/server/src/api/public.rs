@@ -1263,26 +1263,9 @@ fn text_name(title: Option<&str>, code: &str, language: Option<&str>) -> String 
     if std::path::Path::new(stem).extension().is_some() {
         return stem.to_owned();
     }
-    let extension = match language {
-        Some("javascript") => "js",
-        Some("typescript") => "ts",
-        Some("python") => "py",
-        Some("html") => "html",
-        Some("css") => "css",
-        Some("json") => "json",
-        Some("markdown") => "md",
-        Some("sql") => "sql",
-        Some("java") => "java",
-        Some("cpp") => "cpp",
-        Some("rust") => "rs",
-        Some("go") => "go",
-        Some("yaml") => "yaml",
-        Some("php") => "php",
-        Some("shellscript") => "sh",
-        Some("mermaid") => "mmd",
-        Some("svg") => "svg",
-        _ => "txt",
-    };
+    let extension = language
+        .and_then(super::language::extension_of)
+        .unwrap_or("txt");
     format!("{stem}.{extension}")
 }
 

@@ -7,7 +7,7 @@ import { uploader } from "@/lib/uploader";
 import * as m from "@/paraglide/messages";
 
 /** The server's limits, in characters. */
-const TITLE_MAX = 200;
+export const TITLE_MAX = 200;
 const MESSAGE_MAX = 500;
 /** Saved this long after the last key, or on leaving the field. */
 const PAUSE_MS = 900;

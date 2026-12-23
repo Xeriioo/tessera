@@ -1,3 +1,4 @@
+import { IconArrowsMaximize } from "@tabler/icons-react";
 import { Button } from "@tessera/ui/components/button";
 import {
   Dialog,
@@ -5,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@tessera/ui/components/dialog";
-import { Label } from "@tessera/ui/components/label";
+import { Input } from "@tessera/ui/components/input";
 import {
   Select,
   SelectContent,
@@ -19,15 +20,13 @@ import {
   TabsList,
   TabsTrigger,
 } from "@tessera/ui/components/tabs";
-import {
-  LANGUAGE_LABELS,
-  detectLanguage,
-  languageLabel,
-} from "@tessera/upload/languages";
+import { toast } from "@tessera/ui/components/toast";
+import { cn } from "@tessera/ui/lib/utils";
+import type { FileEntry } from "@tessera/upload";
+import { LANGUAGE_LABELS, languageLabel } from "@tessera/upload/languages";
 import { ExternalChange } from "@uiw/react-codemirror";
 import type { Extension, ViewUpdate } from "@uiw/react-codemirror";
-import { Maximize2 } from "lucide-react";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 
 import { CodeEditor } from "@/components/code-editor";
 import {
@@ -36,168 +35,29 @@ import {
 } from "@/components/mermaid/mermaid-diagram";
 import { PanelButton } from "@/components/panel-button";
 import { SvgImage } from "@/components/svg-image";
-import { readPasteSource } from "@/lib/paste-source";
+import { decodeText } from "@/lib/decode-text";
+import { editorGrammar, loadEditorGrammar } from "@/lib/editor-grammars";
 import * as m from "@/paraglide/messages";
 
-// Adding a language touches the places listed in @tessera/upload's
-// `languages/index.ts`, and one more here: LANGUAGES, the select option and
-// editor highlighting if `load` is given. Missing one fails silently.
-// Mermaid is the exception: the share page renders it instead of highlighting
-// it, so it is not in shiki. SVG is highlighted by shiki as xml
-// (HIGHLIGHT_ALIASES in text-preview.tsx).
-//
-// Grammars are loaded on demand when selected: imported statically, all 13
-// would land in the home page chunk, and most people use one or two.
-const LANGUAGES: readonly {
-  label: string;
-  value: string;
-  load?: () => Promise<Extension>;
-}[] = [
-  { label: LANGUAGE_LABELS.plaintext, value: "plaintext" },
-  {
-    label: LANGUAGE_LABELS.javascript,
-    load: async () => {
-      const { javascript } = await import("@codemirror/lang-javascript");
-      return javascript({ jsx: true });
-    },
-    value: "javascript",
-  },
-  {
-    label: LANGUAGE_LABELS.typescript,
-    load: async () => {
-      const { javascript } = await import("@codemirror/lang-javascript");
-      return javascript({
-        jsx: true,
-        typescript: true,
-      });
-    },
-    value: "typescript",
-  },
-  {
-    label: LANGUAGE_LABELS.python,
-    load: async () => {
-      const { python } = await import("@codemirror/lang-python");
-      return python();
-    },
-    value: "python",
-  },
-  {
-    label: LANGUAGE_LABELS.html,
-    load: async () => {
-      const { html } = await import("@codemirror/lang-html");
-      return html();
-    },
-    value: "html",
-  },
-  {
-    label: LANGUAGE_LABELS.css,
-    load: async () => {
-      const { css } = await import("@codemirror/lang-css");
-      return css();
-    },
-    value: "css",
-  },
-  {
-    label: LANGUAGE_LABELS.json,
-    load: async () => {
-      const { json } = await import("@codemirror/lang-json");
-      return json();
-    },
-    value: "json",
-  },
-  {
-    label: LANGUAGE_LABELS.markdown,
-    load: async () => {
-      const { markdown } = await import("@codemirror/lang-markdown");
-      return markdown();
-    },
-    value: "markdown",
-  },
-  {
-    label: LANGUAGE_LABELS.sql,
-    load: async () => {
-      const { sql } = await import("@codemirror/lang-sql");
-      return sql();
-    },
-    value: "sql",
-  },
-  {
-    label: LANGUAGE_LABELS.java,
-    load: async () => {
-      const { java } = await import("@codemirror/lang-java");
-      return java();
-    },
-    value: "java",
-  },
-  {
-    label: LANGUAGE_LABELS.cpp,
-    load: async () => {
-      const { cpp } = await import("@codemirror/lang-cpp");
-      return cpp();
-    },
-    value: "cpp",
-  },
-  {
-    label: LANGUAGE_LABELS.rust,
-    load: async () => {
-      const { rust } = await import("@codemirror/lang-rust");
-      return rust();
-    },
-    value: "rust",
-  },
-  {
-    label: LANGUAGE_LABELS.go,
-    load: async () => {
-      const { go } = await import("@codemirror/lang-go");
-      return go();
-    },
-    value: "go",
-  },
-  {
-    label: LANGUAGE_LABELS.yaml,
-    load: async () => {
-      const { yaml } = await import("@codemirror/lang-yaml");
-      return yaml();
-    },
-    value: "yaml",
-  },
-  {
-    label: LANGUAGE_LABELS.php,
-    load: async () => {
-      const { php } = await import("@codemirror/lang-php");
-      return php();
-    },
-    value: "php",
-  },
-  // Shell highlighting would need @codemirror/legacy-modes.
-  { label: LANGUAGE_LABELS.shellscript, value: "shellscript" },
-  // Mermaid has no CodeMirror grammar, so the editor stays plain text; the
-  // share page renders it as a diagram instead of highlighting it with shiki.
-  { label: LANGUAGE_LABELS.mermaid, value: "mermaid" },
-  // @codemirror/lang-xml is not installed, so this borrows HTML's highlighting; the share
-  // page uses shiki's xml.
-  {
-    label: LANGUAGE_LABELS.svg,
-    load: async () => {
-      const { html } = await import("@codemirror/lang-html");
-      return html();
-    },
-    value: "svg",
-  },
-];
+import { splitPath } from "./file-kind";
+import { pastedEntries } from "./held-files";
+import { TITLE_MAX } from "./share-words";
+import { useFileIntake } from "./use-file-intake";
+import { useSnippetDraft } from "./use-snippet-draft";
 
 /** Languages that can be drawn get a preview beside the editor. */
 const RENDERABLE = new Set(["mermaid", "svg"]);
 const EXPANDED_EDITOR_HEIGHT = "65vh";
-/**
- * A pasted file larger than this is not loaded into the editor: CodeMirror stalls on
- * large content.
- */
-const MAX_PASTED_FILE_BYTES = 1_000_000;
+/** CodeMirror stalls on more, and nobody edits it here. */
+const MAX_OPENED_BYTES = 1_000_000;
+/** The select's own value for "whatever it looks like". */
+const AUTO = "auto";
 
 interface CodeUploadFormProps {
   /** The submit button sits on the lower layer of the panel and points here by id. */
   id: string;
+  /** False while a snippet is on its way: a file dropped then is left alone. */
+  open: boolean;
   onSubmit: (payload: {
     content: string;
     language: string;
@@ -208,108 +68,77 @@ interface CodeUploadFormProps {
   initialTitle?: string;
 }
 
-/** A prefill's language, as typing would have guessed it. Mount only. */
-function guessLanguage(content: string): string | null {
-  return content ? detectLanguage(content) : null;
-}
-
 export function CodeUploadForm({
   id,
+  open,
   onSubmit,
   initialContent = "",
-  initialTitle,
+  initialTitle = "",
 }: CodeUploadFormProps) {
-  const [language, setLanguage] = useState(
-    () => guessLanguage(initialContent) ?? "plaintext"
-  );
-  const [code, setCode] = useState(initialContent);
+  const draft = useSnippetDraft(initialContent, initialTitle);
+  const { code, language } = draft;
   const [expanded, setExpanded] = useState(false);
-  // Once the user picks a language, guessing stops for good, so another paste does not
-  // override it.
-  const [wasGuessed, setWasGuessed] = useState(
-    () => guessLanguage(initialContent) !== null
-  );
-  const [userPickedLanguage, setUserPickedLanguage] = useState(false);
   const [pane, setPane] = useState<"edit" | "preview">("edit");
-  // paste fires before onChange: note the language the clipboard reports, for onChange to
-  // use.
-  const pastedLanguage = useRef<string | null>(null);
-  // A pasted file's name, saved as the share title on submit; dropped when the content is
-  // cleared.
-  const [title, setTitle] = useState<string | null>(initialTitle ?? null);
 
-  const handleLanguageChange = (value: string | null) => {
-    setLanguage(value ?? "plaintext");
-    setWasGuessed(false);
-    setUserPickedLanguage(true);
+  const handleFiles = async (entries: FileEntry[]) => {
+    const [entry] = entries;
+    const text =
+      entries.length === 1 && entry && entry.file.size <= MAX_OPENED_BYTES
+        ? decodeText(new Uint8Array(await entry.file.arrayBuffer()))
+        : null;
+    if (entry && text !== null) {
+      draft.open(splitPath(entry.path).name, text);
+      return;
+    }
+    toast.add({
+      description: m.code_file_refused_description(),
+      title: m.code_file_refused(),
+      type: "error",
+    });
   };
+  const held = useFileIntake({
+    enabled: open,
+    guarded: false,
+    onFiles: handleFiles,
+  });
 
-  const handleCodeChange = (value: string, viewUpdate: ViewUpdate) => {
-    setCode(value);
-    if (value.length === 0) {
-      setTitle(null);
-    }
-    if (userPickedLanguage) {
-      return;
-    }
-    // ExternalChange is an update the library pushed into the editor, not typing.
-    const isExternal = viewUpdate.transactions.some((tr) =>
-      tr.annotation(ExternalChange)
-    );
-    if (isExternal) {
-      return;
-    }
-    // The clipboard's stated language beats a guess from content; used once, then typing
-    // guesses as usual.
-    const guess = pastedLanguage.current ?? detectLanguage(value);
-    pastedLanguage.current = null;
-    if (guess) {
-      setLanguage(guess);
-      setWasGuessed(true);
+  const handleCodeChange = (value: string, { transactions }: ViewUpdate) => {
+    // Text put there from here, not typed
+    if (!transactions.some((change) => change.annotation(ExternalChange))) {
+      draft.type(value);
     }
   };
 
-  // Capture phase: React's capture listener sits on the root, so it runs before
-  // CodeMirror's paste handler on contentDOM, and so before onChange. Nothing is
-  // intercepted; the text is inserted as usual.
-  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
-    const source = readPasteSource(event.clipboardData);
-    if (source.kind !== "file") {
-      pastedLanguage.current = source.language;
-      return;
-    }
-    // CodeMirror inserts nothing for a file, so it is read here. Only when the
-    // editor is empty, where replacing everything makes sense; inserting at the
-    // cursor into existing content has no clear meaning, so it is skipped.
-    const [file] = event.clipboardData.files;
-    const isText = source.language !== null || file.type.startsWith("text/");
-    if (code.length > 0 || !isText || file.size > MAX_PASTED_FILE_BYTES) {
+  // Capture, to be there before CodeMirror, which leaves alone an event already
+  // dealt with.
+  const handlePaste = (event: React.ClipboardEvent) => {
+    const { clipboardData } = event;
+    const [file] = clipboardData.files;
+    // Spreadsheets add a picture of the cells to their text
+    const picture =
+      file?.type.startsWith("image/") && clipboardData.getData("text/plain");
+    if (!file || picture) {
+      draft.notePaste(clipboardData);
       return;
     }
     event.preventDefault();
-    (async () => {
-      setCode(await file.text());
-      setTitle(source.filename);
-      // setCode counts as an ExternalChange and skips handleCodeChange's guess,
-      // so the language is set here.
-      if (!userPickedLanguage && source.language) {
-        setLanguage(source.language);
-        setWasGuessed(true);
-      }
-    })();
+    void handleFiles(pastedEntries(clipboardData, new Date()));
   };
 
-  const mode = useLanguageMode(language);
-  const extensions = mode ? [mode] : [];
+  const mode = useEditorGrammar(language);
   const isRenderable = RENDERABLE.has(language);
 
   const renderEditor = (height: string) => (
     <CodeEditor
-      className="h-full"
-      extensions={extensions}
+      className={cn(
+        "h-full transition-colors",
+        held && "border-ring ring-2 ring-ring/30"
+      )}
+      extensions={mode}
       height={height}
-      onPasteCapture={handlePaste}
       onChange={handleCodeChange}
+      onDropCapture={keepFromEditor}
+      onPasteCapture={handlePaste}
       placeholder={m.upload_code_placeholder()}
       value={code}
     />
@@ -338,7 +167,11 @@ export function CodeUploadForm({
 
   const submit = () => {
     if (code.trim().length > 0) {
-      onSubmit({ content: code, language, title: title ?? undefined });
+      onSubmit({
+        content: code,
+        language,
+        title: draft.title.trim() || undefined,
+      });
       setExpanded(false);
     }
   };
@@ -351,53 +184,41 @@ export function CodeUploadForm({
     submit();
   };
 
-  const renderLanguageSelect = (selectId: string) => (
-    <Select onValueChange={handleLanguageChange} value={language}>
-      <SelectTrigger
-        aria-describedby={wasGuessed ? `${selectId}-guessed` : undefined}
-        id={selectId}
-        size="sm"
-      >
-        <SelectValue>
-          {(value: string) => languageLabel(value) ?? value}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {LANGUAGES.map((lang) => (
-          <SelectItem key={lang.value} value={lang.value}>
-            {lang.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+  const nameAndLanguage = (
+    <>
+      <Input
+        aria-label={m.code_name_label()}
+        autoCapitalize="off"
+        autoComplete="off"
+        className="flex-1 font-mono placeholder:font-sans"
+        maxLength={TITLE_MAX}
+        onChange={(event) => draft.setTitle(event.target.value)}
+        placeholder={m.code_name_placeholder()}
+        spellCheck={false}
+        value={draft.title}
+      />
+      <LanguageSelect
+        language={language}
+        onPick={draft.pick}
+        picked={draft.picked}
+      />
+    </>
   );
 
   return (
     <form className="flex flex-col gap-3" id={id} onSubmit={handleSubmit}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-baseline gap-2">
-          <Label htmlFor="code-language">{m.common_language()}</Label>
-          {wasGuessed && (
-            <span
-              className="text-muted-foreground text-xs max-[22rem]:sr-only"
-              id="code-language-guessed"
-            >
-              {m.code_language_guessed()}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          {renderLanguageSelect("code-language")}
-          <Button
-            aria-label={m.code_editor_expand()}
-            onClick={() => setExpanded(true)}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <Maximize2 />
-          </Button>
-        </div>
+      <div className="flex items-center gap-1.5">
+        {nameAndLanguage}
+        <Button
+          aria-label={m.code_editor_expand()}
+          className="size-8 text-muted-foreground"
+          onClick={() => setExpanded(true)}
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
+          <IconArrowsMaximize />
+        </Button>
       </div>
       {isRenderable ? (
         <Tabs onValueChange={handlePaneChange} value={pane}>
@@ -433,22 +254,7 @@ export function CodeUploadForm({
           <DialogHeader>
             <DialogTitle>{m.upload_tab_code()}</DialogTitle>
           </DialogHeader>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-2">
-              <Label htmlFor="code-language-expanded">
-                {m.common_language()}
-              </Label>
-              {wasGuessed && (
-                <span
-                  className="text-muted-foreground text-xs"
-                  id="code-language-expanded-guessed"
-                >
-                  {m.code_language_guessed()}
-                </span>
-              )}
-            </div>
-            {renderLanguageSelect("code-language-expanded")}
-          </div>
+          <div className="flex items-center gap-1.5">{nameAndLanguage}</div>
           {isRenderable ? (
             <>
               {/* Wide screens: editor and diagram side by side. */}
@@ -493,45 +299,69 @@ export function CodeUploadForm({
   );
 }
 
-/**
- * Loaded grammars live at module level: the form unmounts on a tab switch, and coming
- * back should not flash plain text first.
- */
-const loadedModes = new Map<string, Extension>();
+/** Follows the snippet until a language is chosen, and says that it does. */
+function LanguageSelect({
+  language,
+  onPick,
+  picked,
+}: {
+  language: string;
+  onPick: (language: string | null) => void;
+  /** Chosen by hand. `null` follows the name and the text. */
+  picked: string | null;
+}) {
+  return (
+    <Select
+      onValueChange={(value) => onPick(value === AUTO ? null : value)}
+      value={picked ?? AUTO}
+    >
+      <SelectTrigger aria-label={m.common_language()} className="shrink-0">
+        <SelectValue>
+          {languageLabel(language) ?? language}
+          {picked === null && (
+            <span className="text-muted-foreground">
+              {m.code_language_auto()}
+            </span>
+          )}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent align="end" className="max-h-80">
+        <SelectItem value={AUTO}>{m.code_language_automatic()}</SelectItem>
+        {[...LANGUAGE_LABELS].map(([value, label]) => (
+          <SelectItem key={value} value={value}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
-/**
- * The CodeMirror grammar for the current language; undefined (plain text) while loading,
- * on failure, or when there is none.
- */
-function useLanguageMode(language: string): Extension | undefined {
-  // Results are kept in loadedModes; this only triggers one re-render when a load
-  // finishes.
+/** A dropped file is for `useFileIntake`, once the event reaches the window. */
+function keepFromEditor(event: React.DragEvent) {
+  if (event.dataTransfer.files.length > 0) {
+    event.preventDefault();
+  }
+}
+
+const NO_GRAMMAR: Extension[] = [];
+
+/** The editor's colours for a language. None while they load, or without a grammar. */
+function useEditorGrammar(language: string): Extension[] {
   const [, notifyLoaded] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
-    const load = LANGUAGES.find((lang) => lang.value === language)?.load;
-    if (!load || loadedModes.has(language)) {
-      return;
-    }
-
     let cancelled = false;
     (async () => {
-      try {
-        loadedModes.set(language, await load());
-      } catch {
-        // A grammar that fails to load (offline, an old chunk gone after a deploy) leaves
-        // plain text; highlighting is an aid and must not block submitting.
-        return;
-      }
-      if (!cancelled) {
+      if ((await loadEditorGrammar(language)) && !cancelled) {
         notifyLoaded();
       }
     })();
-
     return () => {
       cancelled = true;
     };
   }, [language]);
 
-  return loadedModes.get(language);
+  const grammar = editorGrammar(language);
+  return grammar ? [grammar] : NO_GRAMMAR;
 }

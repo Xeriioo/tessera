@@ -142,8 +142,15 @@ pub fn highlight(text: &str, hint: Option<&str>) -> Snippet {
     let syntax = hint
         .and_then(|hint| {
             let hint = hint.trim().to_ascii_lowercase();
-            syntaxes
-                .find_syntax_by_token(&hint)
+            // The site says `csharp`, and a syntax goes by its extensions
+            let extension = match crate::api::language::extension_of(&hint) {
+                // One syntax reads both, under the other's name
+                Some("jsx") => Some("tsx"),
+                known => known,
+            };
+            extension
+                .and_then(|extension| syntaxes.find_syntax_by_extension(extension))
+                .or_else(|| syntaxes.find_syntax_by_token(&hint))
                 .or_else(|| syntaxes.find_syntax_by_name(&hint))
         })
         .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
@@ -259,6 +266,19 @@ mod tests {
         let snippet = highlight("x\n\t\ty\n", None);
 
         assert_eq!(snippet.lines[1].indent, 8);
+    }
+
+    /// The site's names are not all ones a syntax goes by.
+    #[test]
+    fn the_names_the_site_gives_find_their_syntax() {
+        for (name, syntax) in [
+            ("csharp", "C#"),
+            ("shellscript", "Bourne Again Shell (bash)"),
+            ("jsx", "TypeScriptReact"),
+            ("terraform", "Terraform"),
+        ] {
+            assert_eq!(highlight("a = 1\n", Some(name)).language, syntax, "{name}");
+        }
     }
 
     #[test]

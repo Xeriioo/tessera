@@ -1,74 +1,91 @@
-import { useTheme } from "@tessera/ui/components/theme-provider";
+import { recognizeLanguage } from "@tessera/upload/languages";
 import { useEffect, useState } from "react";
 
-const MAX_PREVIEW_BYTES = 200_000;
-/** Languages without a shiki grammar of their own borrow a similar one's highlighting. */
-const HIGHLIGHT_ALIASES: Record<string, string> = { svg: "xml" };
+import { decodeText } from "@/lib/decode-text";
+
+/** A larger text is handed over rather than shown. */
+export const MAX_TEXT_BYTES = 1_000_000;
+
+export interface ReadyText {
+  status: "ready";
+  code: string;
+  language: string;
+}
 
 export type TextContent =
   | { status: "loading" }
   | { status: "too-large" }
+  /** The file is not text, whatever its name says. */
+  | { status: "binary" }
   | { status: "error" }
-  | { status: "ready"; code: string; html: string };
+  | ReadyText;
+
+const LOADING: TextContent = { status: "loading" };
 
 /**
- * Fetches and highlights a text share. Held by the ticket rather than the
+ * Fetches a text and tells its language. Held by the ticket rather than the
  * preview, since the stub's Copy button needs the text as well.
  */
 export function useTextContent({
   language,
+  name,
   sizeBytes,
   url,
 }: {
+  /** What its author said it is. Without that, its name and text tell. */
   language?: string | null;
+  name?: string | null;
   sizeBytes?: number | null;
   /** Unset until there is a ticket to fetch with. */
   url?: string;
 }): TextContent {
-  const { resolvedTheme } = useTheme();
-  const tooLarge = (sizeBytes ?? 0) > MAX_PREVIEW_BYTES;
-  const [state, setState] = useState<TextContent>({ status: "loading" });
+  const tooLarge = (sizeBytes ?? 0) > MAX_TEXT_BYTES;
+  const [held, setHeld] = useState({ content: LOADING, url });
 
   useEffect(() => {
     if (tooLarge || !url) {
       return;
     }
-
     const controller = new AbortController();
-    const theme = resolvedTheme === "dark" ? "dark-plus" : "light-plus";
-
     (async () => {
+      let content: TextContent;
       try {
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(response.statusText);
-        }
-        const code = await response.text();
-        const lang = language || "plaintext";
-        const html = await highlight(
-          code,
-          HIGHLIGHT_ALIASES[lang] ?? lang,
-          theme
-        );
-        setState({ code, html, status: "ready" });
+        content = await readText(url, controller.signal);
       } catch {
-        if (!controller.signal.aborted) {
-          setState({ status: "error" });
-        }
+        content = { status: "error" };
+      }
+      if (!controller.signal.aborted) {
+        setHeld({ content, url });
       }
     })();
-
     return () => controller.abort();
-  }, [url, language, resolvedTheme, tooLarge]);
+  }, [url, tooLarge]);
 
-  return tooLarge ? { status: "too-large" } : state;
+  if (tooLarge) {
+    return { status: "too-large" };
+  }
+  const content = held.url === url ? held.content : LOADING;
+  return content.status === "ready"
+    ? {
+        ...content,
+        language:
+          language ||
+          recognizeLanguage(name ?? "", content.code) ||
+          "plaintext",
+      }
+    : content;
 }
 
-async function highlight(code: string, language: string, theme: string) {
-  const { codeToHtml } = await import("@/lib/shiki");
-  try {
-    return await codeToHtml(code, { lang: language, theme });
-  } catch {
-    return await codeToHtml(code, { lang: "text", theme });
+async function readText(
+  url: string,
+  signal: AbortSignal
+): Promise<TextContent> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) {
+    throw new Error(response.statusText);
   }
+  const code = decodeText(new Uint8Array(await response.arrayBuffer()));
+  return code === null
+    ? { status: "binary" }
+    : { code, language: "plaintext", status: "ready" };
 }

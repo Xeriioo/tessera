@@ -31,6 +31,7 @@ use crate::{
     client::{Capabilities, Client, DeviceSignIn, OwnShare},
     expiry::Expiry,
     get::{self, Fetched},
+    language::{self, Language},
     link, login, output, resume,
     send::{self, Content, Options, Sent},
 };
@@ -272,8 +273,11 @@ pub(crate) enum Payload {
 #[derive(Debug)]
 pub(crate) struct Compose {
     pub(crate) title: Input,
-    /// Into [`LANGUAGES`]; 0 takes it from the title's extension.
-    pub(crate) language: usize,
+    /// One more than its place in [`language::all`], or 0 to have it told by
+    /// the title and the text.
+    picked: usize,
+    /// What they say it is.
+    found: Option<&'static Language>,
     pub(crate) body: String,
     pub(crate) focus: ComposeField,
 }
@@ -286,63 +290,58 @@ pub(crate) enum ComposeField {
 }
 
 impl Compose {
-    /// The language to send: the one picked, or the title's.
-    pub(crate) fn language(&self) -> Option<&'static str> {
-        match LANGUAGES.get(self.language) {
-            Some(&"from the title") | None => language_of(self.title.text()),
-            Some(picked) => Some(picked),
+    pub(crate) fn new() -> Self {
+        Self {
+            title: Input::default(),
+            picked: 0,
+            found: None,
+            body: String::new(),
+            focus: ComposeField::Body,
         }
     }
-}
 
-/// The languages the site highlights, as it names them, after the choice of
-/// taking one from the title.
-pub(crate) const LANGUAGES: [&str; 19] = [
-    "from the title",
-    "plaintext",
-    "cpp",
-    "css",
-    "go",
-    "html",
-    "java",
-    "javascript",
-    "json",
-    "markdown",
-    "mermaid",
-    "php",
-    "python",
-    "rust",
-    "shellscript",
-    "sql",
-    "svg",
-    "typescript",
-    "yaml",
-];
+    /// The language picked by hand. `None` follows the title and the text.
+    pub(crate) fn picked(&self) -> Option<&'static Language> {
+        language::all().get(self.picked.checked_sub(1)?)
+    }
 
-/// The language a file name's extension stands for, as the site reads it.
-fn language_of(name: &str) -> Option<&'static str> {
-    let (_, extension) = name.rsplit_once('.')?;
-    Some(match extension.to_ascii_lowercase().as_str() {
-        "sh" | "bash" | "zsh" => "shellscript",
-        "c" | "cc" | "cpp" | "cxx" | "h" | "hpp" => "cpp",
-        "css" => "css",
-        "go" => "go",
-        "htm" | "html" => "html",
-        "java" => "java",
-        "js" | "jsx" | "mjs" | "cjs" => "javascript",
-        "json" | "jsonc" => "json",
-        "md" | "markdown" => "markdown",
-        "mmd" | "mermaid" => "mermaid",
-        "php" => "php",
-        "py" => "python",
-        "rs" => "rust",
-        "sql" => "sql",
-        "svg" => "svg",
-        "ts" | "tsx" | "mts" | "cts" => "typescript",
-        "yaml" | "yml" => "yaml",
-        "txt" => "plaintext",
-        _ => return None,
-    })
+    /// The language to send.
+    pub(crate) fn language(&self) -> Option<&'static Language> {
+        self.picked().or(self.found)
+    }
+
+    /// Tells the language again, once the title or the text has changed.
+    fn look(&mut self) {
+        self.found = if self.body.trim().is_empty() {
+            language::by_path(self.title.text())
+        } else {
+            // Unsure in the middle of a line is no reason to drop the last guess
+            language::recognize(self.title.text(), &self.body).or(self.found)
+        };
+    }
+
+    /// Moves through the languages, or with a letter to the next one it starts.
+    fn pick(&mut self, code: KeyCode) {
+        let languages = language::all();
+        let count = languages.len() + 1;
+        match code {
+            KeyCode::Left => self.picked = (self.picked + count - 1) % count,
+            KeyCode::Right | KeyCode::Char(' ') => self.picked = (self.picked + 1) % count,
+            KeyCode::Char(letter) => {
+                let starts = |place: &usize| {
+                    place
+                        .checked_sub(1)
+                        .and_then(|index| languages.get(index)?.label.chars().next())
+                        .is_some_and(|first| first.eq_ignore_ascii_case(&letter))
+                };
+                let next = (1..count)
+                    .map(|step| (self.picked + step) % count)
+                    .find(starts);
+                self.picked = next.unwrap_or(self.picked);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// A question with a line to type in.
@@ -1131,12 +1130,7 @@ impl App {
     pub(crate) fn run(&mut self, command: Command) {
         match command {
             Command::WriteText => {
-                self.modal = Some(Modal::Compose(Compose {
-                    title: Input::default(),
-                    language: 0,
-                    body: String::new(),
-                    focus: ComposeField::Body,
-                }));
+                self.modal = Some(Modal::Compose(Compose::new()));
             }
             Command::ShareLink => self.ask(Ask::Target, ""),
             Command::Open(Row::Parent) => self.browser.up(),
@@ -2119,7 +2113,7 @@ impl App {
         action: Option<Action>,
     ) {
         match event.code {
-            KeyCode::Esc | KeyCode::Backspace => return,
+            KeyCode::Esc => return,
             KeyCode::Tab => {
                 compose.focus = match compose.focus {
                     ComposeField::Title => ComposeField::Language,
@@ -2138,7 +2132,7 @@ impl App {
                 if compose.body.trim().is_empty() {
                     self.say("Write something to send first", Tone::Info);
                 } else {
-                    let language = compose.language().map(str::to_owned);
+                    let language = compose.language().map(|language| language.id.clone());
                     let title = Some(compose.title.text().trim().to_owned())
                         .filter(|title| !title.is_empty());
                     self.open_form(
@@ -2160,16 +2154,7 @@ impl App {
                         compose.title.insert(typed);
                     }
                 }
-                ComposeField::Language => {
-                    let count = LANGUAGES.len();
-                    match code {
-                        KeyCode::Left => compose.language = (compose.language + count - 1) % count,
-                        KeyCode::Right | KeyCode::Char(' ') => {
-                            compose.language = (compose.language + 1) % count;
-                        }
-                        _ => {}
-                    }
-                }
+                ComposeField::Language => compose.pick(code),
                 ComposeField::Body => match code {
                     KeyCode::Enter => compose.body.push('\n'),
                     KeyCode::Backspace => {
@@ -2182,6 +2167,12 @@ impl App {
                     }
                 },
             },
+        }
+        // Moving between the fields changes nothing in them
+        if !matches!(event.code, KeyCode::Tab | KeyCode::BackTab)
+            && compose.focus != ComposeField::Language
+        {
+            compose.look();
         }
         self.modal = Some(Modal::Compose(compose));
     }
@@ -2681,6 +2672,7 @@ impl App {
                         .body
                         .push_str(&text.replace("\r\n", "\n").replace('\r', "\n")),
                 }
+                compose.look();
                 return;
             }
             Some(Modal::Send(form)) => {
@@ -2839,6 +2831,67 @@ pub(crate) fn tilde(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_follows_its_title_and_text_until_a_language_is_picked() {
+        let mut compose = Compose::new();
+        let label = |compose: &Compose| compose.language().map(|found| found.label.as_str());
+        assert_eq!(label(&compose), None);
+
+        compose
+            .body
+            .push_str("fn main() {\n    let mut total = 0;\n}");
+        compose.look();
+        assert_eq!(label(&compose), Some("Rust"));
+        compose.body.push_str("\n// and");
+        compose.look();
+        assert_eq!(label(&compose), Some("Rust"));
+
+        compose.title.paste("notes.md");
+        compose.look();
+        assert_eq!(label(&compose), Some("Markdown"));
+
+        compose.pick(KeyCode::Char('p'));
+        assert_eq!(label(&compose), Some("Plain text"));
+        compose.pick(KeyCode::Char('p'));
+        assert!(label(&compose).is_some_and(|label| label.starts_with('P')));
+        assert_ne!(label(&compose), Some("Plain text"));
+        compose.pick(KeyCode::Char('9'));
+        compose.look();
+        assert!(compose.picked().is_some());
+
+        compose.picked = 1;
+        compose.pick(KeyCode::Left);
+        assert_eq!(label(&compose), Some("Markdown"));
+    }
+
+    #[test]
+    fn backspace_in_a_note_takes_one_character_and_keeps_the_note() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let ui = crate::config::Ui::default();
+        let keys = Keymap::new(ui.keys, &ui.bindings).expect("default keys");
+        let browser = Browser::new(dir.path().to_owned(), false, ui.sort);
+        let mut app = App::new(keys, false, browser, None);
+        app.run(Command::WriteText);
+        for code in [
+            KeyCode::Char('a'),
+            KeyCode::Char('b'),
+            KeyCode::Backspace,
+            KeyCode::Tab,
+            KeyCode::Char('t'),
+            KeyCode::Backspace,
+        ] {
+            app.handle(Event::Key(code.into()));
+        }
+        let Some(Modal::Compose(compose)) = &app.modal else {
+            panic!("the note should still be open");
+        };
+        assert_eq!(compose.body, "a");
+        assert_eq!(compose.title.text(), "");
+
+        app.handle(Event::Key(KeyCode::Esc.into()));
+        assert!(app.modal.is_none());
+    }
 
     #[test]
     fn progress_adds_up_across_files() {

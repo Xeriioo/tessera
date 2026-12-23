@@ -1,0 +1,121 @@
+.markdown-view {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.markdown-view > :first-child {
+  margin-top: 0;
+}
+
+.markdown-view > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-view :is(p, ul, ol, blockquote, pre, table, hr) {
+  margin-block: 0.9em;
+}
+
+.markdown-view :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.6em 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.markdown-view h1 {
+  font-size: 1.4em;
+}
+
+.markdown-view h2 {
+  font-size: 1.2em;
+}
+
+.markdown-view h3 {
+  font-size: 1.05em;
+}
+
+.markdown-view :is(h4, h5, h6) {
+  font-size: 1em;
+}
+
+.markdown-view :is(ul, ol) {
+  padding-left: 1.5em;
+}
+
+.markdown-view ul {
+  list-style: disc;
+}
+
+.markdown-view ol {
+  list-style: decimal;
+}
+
+.markdown-view li > :is(ul, ol),
+.markdown-view li + li {
+  margin-block: 0.25em;
+}
+
+.markdown-view li::marker {
+  color: var(--muted-foreground);
+}
+
+.markdown-view .contains-task-list {
+  padding-left: 0.25em;
+  list-style: none;
+}
+
+.markdown-view a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentcolor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.markdown-view a:hover {
+  text-decoration-color: currentcolor;
+}
+
+.markdown-view blockquote {
+  padding-left: 1em;
+  border-left: 2px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.markdown-view hr {
+  border-color: var(--border);
+}
+
+.markdown-view :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 0.35em;
+  background: var(--tile);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.markdown-view pre {
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  border-radius: 0.625rem;
+  overflow-wrap: normal;
+}
+
+.markdown-view table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  overflow-wrap: normal;
+}
+
+.markdown-view :is(th, td) {
+  padding: 0.4em 0.8em;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.markdown-view th {
+  font-weight: 500;
+}

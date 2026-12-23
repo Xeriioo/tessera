@@ -275,6 +275,7 @@ async fn a_titled_note_and_a_link_are_the_kinds_the_site_makes() {
     let into = tempfile::tempdir().unwrap();
     let fetched = fetch(address(&text), None, into.path()).await.expect("get");
     assert_eq!(fetched.note.as_deref(), Some(&b"fn main() {}"[..]));
+    assert_eq!(fetched.language.as_deref(), Some("rust"));
 
     let link = send::send(
         &client,
@@ -407,10 +408,13 @@ async fn a_short_password_is_refused_before_anything_is_sent() {
 async fn a_sealed_note_comes_back_as_text() {
     let server = server().await;
     let client = Client::new(server.url.clone(), None).unwrap();
-    let note = "meet at the usual place\n".as_bytes().to_vec();
+    let note = "SELECT the_usual_place;\n".as_bytes().to_vec();
     let sent = send::send(
         &client,
-        Content::note(note.clone()),
+        Content::Note {
+            body: note.clone(),
+            language: Some("sql".to_owned()),
+        },
         Options {
             encrypt: true,
             ..Options::default()
@@ -423,6 +427,7 @@ async fn a_sealed_note_comes_back_as_text() {
     let into = tempfile::tempdir().unwrap();
     let fetched = fetch(address(&sent), None, into.path()).await.expect("get");
     assert_eq!(fetched.note, Some(note));
+    assert_eq!(fetched.language.as_deref(), Some("sql"));
     assert!(fetched.files.is_empty());
 }
 

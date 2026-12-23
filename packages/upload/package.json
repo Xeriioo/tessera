@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./languages": "./src/languages/index.ts"
+    "./languages": "./src/languages/index.ts",
+    "./languages/examples.json": "./src/languages/examples.json"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

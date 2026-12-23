@@ -1,0 +1,487 @@
+{
+  "rules": [
+    {
+      "id": "diff",
+      "unique": [
+        "(?m)^diff --git \\S",
+        "(?m)^@@ -\\d+(?:,\\d+)? \\+\\d+(?:,\\d+)? @@",
+        "(?m)^--- \\S[^\\n]*\\n\\+\\+\\+ \\S"
+      ]
+    },
+    {
+      "id": "log",
+      "lines": "^\\[?(?:\\d{4}[-/]\\d\\d[-/]\\d\\d[T ]\\d\\d:\\d\\d|\\d\\d[./-]\\d\\d[./-]\\d{4} \\d\\d:\\d\\d|\\d\\d:\\d\\d:\\d\\d\\b|[A-Z][a-z]{2} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d |\\d{1,3}(?:\\.\\d{1,3}){3} - |(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\\b)"
+    },
+    {
+      "id": "mermaid",
+      "unique": [
+        "(?m)^[ \\t]*(?:graph|flowchart)[ \\t]+(?:TB|TD|BT|RL|LR)\\b",
+        "(?m)^[ \\t]*(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie(?: showData)?(?: title[^\\n]*)?|quadrantChart|requirementDiagram|gitGraph:?|mindmap|timeline|sankey-beta|xychart-beta(?: horizontal)?|block-beta|packet-beta|architecture-beta|kanban|radar-beta|treemap-beta)[ \\t]*$"
+      ]
+    },
+    {
+      "id": "svg",
+      "unique": [
+        "^\\s*(?:<\\?xml[^>]*>\\s*)?(?:<!--[\\s\\S]*?-->\\s*)*(?:<!DOCTYPE svg[^>]*>\\s*)?<svg\\b"
+      ]
+    },
+    {
+      "id": "xml",
+      "unique": ["^\\s*<\\?xml\\b"]
+    },
+    {
+      "id": "vue",
+      "unique": [
+        "(?m)^<template(?:\\s+(?:lang|functional)\\b[^>]*)?>\\s*$",
+        "(?m)^<script(?:\\s[^>]*)?\\ssetup\\b"
+      ]
+    },
+    {
+      "id": "svelte",
+      "unique": [
+        "(?m)(?:^|[^{])\\{#(?:if|each|await|key|snippet)\\s",
+        "(?m)(?:^|[^{])\\{@(?:html|render|const)\\s"
+      ]
+    },
+    {
+      "id": "rust",
+      "unique": [
+        "\\blet\\s+mut\\s+",
+        "#\\[derive\\(",
+        "\\bfn\\s+\\w+\\s*\\([^)]*\\)\\s*->"
+      ],
+      "hints": [
+        "(?m)^[ \\t]*(?:pub\\s+)?fn\\s+\\w+",
+        "\\bimpl\\s+\\w+",
+        "(?m)^[ \\t]*use\\s+[\\w:]+(?:\\{[^}]*\\})?;",
+        "->\\s*(?:Result|Option|Vec|Self|&?str)\\b",
+        "\\b\\w+::<?\\w",
+        "\\b(?:println|vec|format|panic|assert_eq)!\\s*[\\[(]"
+      ]
+    },
+    {
+      "id": "go",
+      "unique": [
+        "\\bif\\s+err\\s*!=\\s*nil\\b",
+        "(?m)^[ \\t]*func\\s+\\(\\s*\\w+\\s+\\*?\\w+\\s*\\)\\s*\\w+\\s*\\("
+      ],
+      "hints": [
+        "(?m)^[ \\t]*package\\s+\\w+\\s*$",
+        "\\bfunc\\s+(?:\\(\\s*\\w+\\s+\\*?\\w+\\s*\\)\\s*)?\\w+\\s*\\(",
+        ":=",
+        "(?m)^[ \\t]*import\\s+\\(",
+        "\\btype\\s+\\w+\\s+struct\\s*\\{",
+        "\\bfmt\\.\\w+\\("
+      ]
+    },
+    {
+      "id": "python",
+      "unique": [
+        "(?m)^[ \\t]*(?:async[ \\t]+)?def\\s+\\w+\\s*\\(.*\\)\\s*(?:->\\s*[\\w\\[\\]., |]+\\s*)?:\\s*$"
+      ],
+      "hints": [
+        "(?m)^[ \\t]*(?:from\\s+[\\w.]+\\s+)?import\\s+[\\w.*]",
+        "(?m)^[ \\t]*class\\s+\\w+(?:\\(.*\\))?\\s*:",
+        "(?m)^[ \\t]*(?:el)?if\\s+.+:\\s*$",
+        "\\bself\\b",
+        "(?m)^[ \\t]*print\\s*\\(.*\\)\\s*$",
+        "\\bprint\\s*\\(\\s*f?[\"']",
+        "(?m)^[ \\t]*@\\w+\\s*$",
+        "\\b(?:None|True|False)\\b",
+        "(?m)^[ \\t]*(?:for|while)\\s+.+:\\s*$",
+        "\\b(?:elif|lambda|__init__|__main__)\\b"
+      ]
+    },
+    {
+      "id": "php",
+      "unique": ["<\\?php\\b"],
+      "hints": ["\\$\\w+\\s*=", "\\becho\\s+", "\\$\\w+->\\w+"]
+    },
+    {
+      "id": "powershell",
+      "unique": [
+        "\\b(?:Write-(?:Host|Output|Error|Verbose|Warning)|Get-(?:Item|ChildItem|Content|Process|Service|Date|Command|Member|Location|CimInstance|WmiObject)|Set-(?:Location|Content|Item|Variable|ExecutionPolicy|StrictMode)|New-(?:Item|Object)|Remove-Item|Import-Module|Invoke-(?:WebRequest|RestMethod|Expression|Command)|ForEach-Object|Where-Object|Select-Object|Out-(?:File|Null|String)|ConvertTo-Json|ConvertFrom-Json|Start-Process|Test-Path)\\b",
+        "\\[CmdletBinding\\("
+      ]
+    },
+    {
+      "id": "perl",
+      "unique": [
+        "(?m)^[ \\t]*use\\s+(?:strict|warnings)\\b",
+        "(?m)^[ \\t]*my\\s+[$@%]\\w+",
+        "(?m)^[ \\t]*my\\s*\\([$@%]\\w+"
+      ]
+    },
+    {
+      "id": "elixir",
+      "unique": ["(?m)^[ \\t]*defmodule\\s+[A-Z][\\w.]*\\s+do\\b"],
+      "hints": [
+        "(?m)^[ \\t]*defp?\\s+\\w+.*\\bdo\\s*$",
+        "\\|>",
+        "\\bIO\\.(?:puts|inspect)\\b",
+        "\\b(?:Enum|String|Map)\\.\\w+\\("
+      ]
+    },
+    {
+      "id": "kotlin",
+      "unique": [
+        "(?m)^[ \\t]*(?:(?:private|public|protected|internal|override|suspend|inline|open|operator)\\s+)*fun\\s+(?:<[^>]+>\\s*)?[\\w.]+\\s*\\("
+      ],
+      "hints": [
+        "\\bval\\s+\\w+",
+        "\\bdata\\s+class\\s+\\w+",
+        "\\bprintln\\(",
+        "\\bcompanion\\s+object\\b",
+        "\\bwhen\\s*(?:\\([^)]*\\))?\\s*\\{"
+      ]
+    },
+    {
+      "id": "swift",
+      "unique": [
+        "\\bguard\\s+(?:let|var)\\b",
+        "(?m)^[ \\t]*import\\s+(?:SwiftUI|UIKit|Foundation|Combine|AppKit|XCTest)\\s*$",
+        "\\bfunc\\s+\\w+(?:<[^>]*>)?\\([^)]*\\)\\s*(?:async\\s+)?(?:throws\\s+)?->"
+      ],
+      "hints": [
+        "\\bfunc\\s+\\w+\\s*\\(",
+        "\\blet\\s+\\w+\\s*(?::\\s*[\\w\\[\\]?]+\\s*)?=",
+        "\\bvar\\s+\\w+\\s*:\\s*[A-Z]\\w*",
+        "\\b(?:protocol|extension|struct)\\s+[A-Z]\\w*",
+        "\\bif\\s+let\\s+\\w+\\s*=",
+        "\\bprint\\("
+      ]
+    },
+    {
+      "id": "dart",
+      "unique": [
+        "\\bimport\\s+[\"'](?:package|dart):",
+        "\\bextends\\s+State(?:less|ful)Widget\\b"
+      ],
+      "hints": [
+        "\\bvoid\\s+main\\(\\)",
+        "\\bprint\\([\"']",
+        "@override\\b",
+        "\\bfinal\\s+(?:\\w+\\s+)?\\w+\\s*=",
+        "\\bWidget\\b"
+      ]
+    },
+    {
+      "id": "scala",
+      "unique": [
+        "\\bcase\\s+class\\s+\\w+",
+        "(?m)^[ \\t]*object\\s+\\w+(?:\\s+extends\\s+[\\w.\\[\\]]+)?\\s*\\{",
+        "(?m)^[ \\t]*(?:(?:override|private|protected|final|implicit)\\s+)*def\\s+\\w+(?:\\[[^\\]]*\\])?(?:\\([^)]*\\))*\\s*(?::\\s*[\\w\\[\\], ]+)?\\s*=\\s"
+      ],
+      "hints": [
+        "\\bval\\s+\\w+",
+        "\\btrait\\s+\\w+",
+        "\\bimport\\s+scala\\.",
+        "\\bprintln\\("
+      ]
+    },
+    {
+      "id": "csharp",
+      "unique": [
+        "(?m)^[ \\t]*using\\s+System(?:\\.[\\w.]+)?;",
+        "\\bConsole\\.(?:WriteLine|ReadLine)\\(",
+        "\\{\\s*get;"
+      ],
+      "hints": [
+        "\\bnamespace\\s+[\\w.]+",
+        "\\bpublic\\s+(?:sealed\\s+|static\\s+|partial\\s+)*(?:class|record|interface|struct)\\b",
+        "(?m)^[ \\t]*using\\s+[\\w.]+;",
+        "\\basync\\s+Task\\b",
+        "\\bforeach\\s*\\(\\s*var\\b"
+      ]
+    },
+    {
+      "id": "java",
+      "unique": [
+        "\\bSystem\\.out\\.print",
+        "\\bpublic\\s+static\\s+void\\s+main\\b",
+        "(?m)^[ \\t]*import\\s+(?:static\\s+)?(?:java|javax|org|com)\\.[\\w.]+(?:\\.\\*)?;"
+      ],
+      "hints": [
+        "\\b(?:public|private|protected)\\s+(?:static\\s+)?(?:final\\s+)?[\\w<>\\[\\]]+\\s+\\w+\\s*\\(",
+        "(?m)^[ \\t]*package\\s+[\\w.]+;",
+        "\\bnew\\s+[A-Z]\\w*\\s*\\(",
+        "\\b(?:class|interface)\\s+[A-Z]\\w*",
+        "(?m)^[ \\t]*@Override\\b"
+      ]
+    },
+    {
+      "id": "cpp",
+      "hints": [
+        "\\bstd::\\w+",
+        "\\b(?:using\\s+namespace|template\\s*<|nullptr)\\b",
+        "\\bint\\s+main\\s*\\(",
+        "\\b(?:cout|cin)\\s*<<"
+      ]
+    },
+    {
+      "id": "c",
+      "unique": [
+        "(?m)^[ \\t]*#include\\s*[<\"]",
+        "(?m)^[ \\t]*#(?:define\\s+\\w+|ifndef\\s+\\w+|pragma\\s+once)"
+      ],
+      "hints": [
+        "\\bprintf\\s*\\(",
+        "\\bint\\s+main\\s*\\(",
+        "\\b(?:typedef|sizeof|malloc|unsigned)\\b",
+        "\\b(?:char|void|int)\\s*\\*\\s*\\w+"
+      ]
+    },
+    {
+      "id": "graphql",
+      "unique": [
+        "(?m)^[ \\t]*(?:query|mutation|subscription)(?:\\s+\\w+)?\\s*(?:\\([^)]*\\$[^)]*\\)\\s*)?\\{",
+        "(?m)^[ \\t]*fragment\\s+\\w+\\s+on\\s+\\w+\\s*\\{",
+        "(?m)^[ \\t]*(?:extend\\s+)?type\\s+(?:Query|Mutation|Subscription)\\s*\\{"
+      ],
+      "hints": [
+        "(?m)^[ \\t]*(?:type|input)\\s+\\w+(?:\\s+implements\\s+[\\w &]+)?\\s*\\{",
+        ":\\s*\\[?(?:ID|String|Int|Float|Boolean)\\b!?",
+        "(?m)!\\s*$"
+      ]
+    },
+    {
+      "id": "terraform",
+      "unique": [
+        "(?m)^[ \\t]*(?:resource|data)\\s+\"[\\w-]+\"\\s+\"[\\w-]+\"\\s*\\{",
+        "(?m)^[ \\t]*(?:variable|output|provider|module)\\s+\"[\\w-]+\"\\s*\\{",
+        "(?m)^[ \\t]*(?:terraform|locals)\\s*\\{\\s*$"
+      ]
+    },
+    {
+      "id": "nix",
+      "unique": [
+        "\\bimport\\s+<nixpkgs>",
+        "\\b(?:pkgs|stdenv|lib)\\.(?:mkShell|mkDerivation|mkOption|mkIf|mkEnableOption)\\b",
+        "(?m)^[ \\t]*inherit\\s+(?:\\(\\w+\\)\\s*)?[\\w\\s-]+;",
+        "(?m)^[ \\t]*\\{\\s*(?:\\w+\\s*,\\s*)+(?:\\w+|\\.\\.\\.)\\s*\\}:"
+      ]
+    },
+    {
+      "id": "dockerfile",
+      "unique": [
+        "(?m)^FROM[ \\t]+(?:--platform=\\S+[ \\t]+)?\\S+(?:[ \\t]+[Aa][Ss][ \\t]+\\S+)?[ \\t]*\\n(?:[^\\n]*\\n)*?(?:RUN|CMD|ENTRYPOINT|COPY|WORKDIR)[ \\t]"
+      ],
+      "hints": [
+        "(?m)^FROM\\s+\\S+(?:\\s+[Aa][Ss]\\s+\\S+)?\\s*$",
+        "(?m)^(?:RUN|CMD|ENTRYPOINT|HEALTHCHECK)\\s+\\S",
+        "(?m)^(?:COPY|ADD|WORKDIR|EXPOSE|ENV|ARG|USER|VOLUME|LABEL)\\s+\\S"
+      ]
+    },
+    {
+      "id": "makefile",
+      "unique": ["(?m)^\\.PHONY\\s*:"],
+      "hints": [
+        "(?m)^[\\w./%-]+(?:[ \\t]+[\\w./%-]+)*[ \\t]*:(?:[ \\t][^\\n]*)?\\n\\t\\S",
+        "\\$\\((?:[A-Z_]+|shell [^)]*|wildcard [^)]*)\\)",
+        "\\$[<^]",
+        "(?m)^[A-Z_]+\\s*[:?+]="
+      ]
+    },
+    {
+      "id": "r",
+      "unique": [
+        "(?m)^[ \\t]*library\\(\\w+\\)",
+        "\\w\\s*<-\\s*function\\s*\\("
+      ],
+      "hints": [
+        "\\w\\s*<-\\s",
+        "\\bc\\(",
+        "%>%",
+        "\\b(?:data\\.frame|read\\.csv|ggplot)\\("
+      ]
+    },
+    {
+      "id": "markdown",
+      "wholeText": true,
+      "unique": ["(?m)^#{1,6} \\S[^\\n]*\\n(?:[^\\n]*\\n)*?```"]
+    },
+    {
+      "id": "lua",
+      "unique": [
+        "(?m)^[ \\t]*local\\s+function\\s+\\w+",
+        "(?m)^[ \\t]*local\\s+\\w+\\s*=\\s*require\\b"
+      ],
+      "hints": [
+        "\\blocal\\s+\\w+\\s+=\\s",
+        "(?m)\\bfunction\\s*[\\w.:]*\\s*\\([^)]*\\)\\s*$",
+        "(?m)^[ \\t]*end[,)]*\\s*$",
+        "(?m)\\bthen\\s*$",
+        "~=",
+        "\\s\\.\\.\\s"
+      ]
+    },
+    {
+      "id": "ruby",
+      "unique": [
+        "(?m)^[ \\t]*require(?:_relative)?\\s+[\"'][^\"']+[\"']\\s*$",
+        "(?m)^[ \\t]*attr_(?:accessor|reader|writer)\\s+:",
+        "\\bdo\\s*\\|[\\w, ]+\\|"
+      ],
+      "hints": [
+        "(?m)^[ \\t]*end\\s*$",
+        "(?m)^[ \\t]*(?:class|module)\\s+[A-Z]\\w*(?:\\s*<\\s*[A-Z][\\w:]*)?\\s*$",
+        "(?m)^[ \\t]*def\\s+(?:self\\.)?\\w+[?!]?(?:\\([^)]*\\))?\\s*$",
+        "\\bputs\\s",
+        "\\.each\\b",
+        ":\\w+\\s*=>",
+        "@\\w+\\s*="
+      ]
+    },
+    {
+      "id": "typescript",
+      "unique": [
+        "(?m)^[ \\t]*(?:import|export)\\s+type\\s*[\\{\\w*]",
+        "(?m)^[ \\t]*(?:export\\s+)?interface\\s+\\w+(?:<[^>]*>)?(?:\\s+extends\\s+[\\w<>, ]+)?\\s*\\{",
+        "\\bsatisfies\\s+[A-Z\\w]"
+      ],
+      "hints": [
+        "(?m)^[ \\t]*(?:export\\s+)?type\\s+\\w+(?:<[^>]*>)?\\s*=",
+        ":\\s*(?:string|number|boolean|void|unknown|any|never)\\b",
+        "\\bas\\s+const\\b",
+        "(?m)^[ \\t]*(?:export\\s+)?enum\\s+\\w+",
+        "\\b(?:public|private|readonly|abstract|implements)\\b",
+        "\\b(?:import|export)\\s*\\{[^}]*\\btype\\s+\\w",
+        "\\b(?:const|let|var)\\s+\\w+\\s*:\\s*[A-Z]\\w*(?:<[^>]*>)?(?:\\[\\])?\\s*=",
+        "\\)\\s*:\\s*[A-Z]\\w*(?:<[^>]*>)?(?:\\[\\])?\\s*\\{",
+        "\\b\\w+\\s*[:?]\\s*[A-Z]\\w*(?:<[^>]*>)?(?:\\[\\])?\\s*[,;)]",
+        "\\bas\\s+[A-Z]\\w*\\b",
+        "[?]:\\s*\\w"
+      ]
+    },
+    {
+      "id": "javascript",
+      "hints": [
+        "\\b(?:const|let|var)\\s+\\w+\\s*=",
+        "\\bfunction\\s*\\w*\\s*\\(",
+        "[=]>\\s*[\\{(]",
+        "\\b(?:require\\s*\\(|module\\.exports|export\\s+default)",
+        "\\bconsole\\.(?:log|error|warn)\\s*\\(",
+        "(?m)^[ \\t]*import\\s+.*\\s+from\\s+[\"']",
+        "\\bawait\\s+\\w",
+        "\\b(?:document|window)\\.\\w+"
+      ]
+    },
+    {
+      "id": "sql",
+      "hints": [
+        "(?im)^[ \\t]*(?:select|with)\\b[^;]*\\bfrom\\b",
+        "\\bSELECT\\b[^;]*\\bFROM\\b",
+        "(?im)^[ \\t]*(?:insert\\s+into\\s+[\\w.\"`]+\\s*(?:\\(|values|select)|update\\s+[\\w.\"`]+\\s+set\\s|delete\\s+from\\s+[\\w.\"`]+\\s*(?:;|where))",
+        "\\b(?:INSERT\\s+INTO|UPDATE\\s+\\S+\\s+SET|DELETE\\s+FROM|ALTER\\s+TABLE)\\b",
+        "(?im)^[ \\t]*create\\s+(?:or\\s+replace\\s+)?(?:unique\\s+)?(?:table|index|view|database|function)\\b",
+        "\\bCREATE\\s+(?:TABLE|INDEX|VIEW|DATABASE)\\b",
+        "(?i)\\b(?:inner|left|right|outer)\\s+join\\s+\\w",
+        "(?i)\\b(?:group\\s+by|order\\s+by|primary\\s+key|not\\s+null)\\b",
+        "(?im)^[ \\t]*select\\b[^;]*;[ \\t]*$"
+      ]
+    },
+    {
+      "id": "css",
+      "minHints": 3,
+      "hints": [
+        "(?m)^[ \\t]*[.#:@*]?[\\w-][^{};\\n]*\\{[^{}]*:[^{}]*\\}",
+        "(?m)^[ \\t]*[\\w-]+[ \\t]*:[^;{}\\n]+;",
+        "\\b\\d+(?:px|rem|em|vh|vw|%)",
+        "(?m)^[ \\t]*@(?:media|import|keyframes|supports)\\b",
+        "\\bvar\\(--[\\w-]+\\)",
+        "\\b(?:color|background|margin|padding|display|border|font-size|width|height)\\s*:\\s*[^;\\n]+;"
+      ]
+    },
+    {
+      "id": "shellscript",
+      "hints": [
+        "(?m)^[ \\t]*(?:\\$\\s+)?(?:echo|cd|export|source|sudo|chmod|mkdir|rm|grep|awk|sed|curl|git|npm|pnpm|docker|apt|apt-get|kubectl|ls|cp|mv|cat)\\s+\\S",
+        "\\$\\{?\\w+\\}?",
+        "\\|\\s*(?:grep|awk|sed|xargs|head|tail|sort|jq|tee|wc)\\b",
+        "(?m)^[ \\t]*(?:if|for|while)\\b.*;\\s*(?:then|do)\\b",
+        "(?m)^[ \\t]*(?:fi|done|esac)\\b",
+        "\\$\\([^)]+\\)",
+        "(?m)^\\w+\\(\\)\\s*\\{",
+        "(?m)\\s\\\\$",
+        "(?m)^[ \\t]*set\\s+-[a-z]+"
+      ]
+    },
+    {
+      "id": "dotenv",
+      "lines": "^(?:export\\s+)?[A-Z][A-Z0-9_]*=.*$"
+    },
+    {
+      "id": "toml",
+      "hints": [
+        "(?m)^[ \\t]*\\[\\[[\\w.\"-]+\\]\\]\\s*$",
+        "(?m)^[ \\t]*\\[[\\w.\"-]+\\]\\s*$",
+        "(?m)^[ \\t]*[\\w.\"-]+\\s*=\\s*(?:\"|'|\\[|\\{|true\\b|false\\b|-?\\d)"
+      ]
+    },
+    {
+      "id": "ini",
+      "hints": [
+        "(?m)^[ \\t]*\\[[^\\]\\n]+\\]\\s*$",
+        "(?m)^[ \\t]*[\\w.-]+\\s*=\\s*\\S",
+        "(?m)^[ \\t]*;"
+      ]
+    },
+    {
+      "id": "yaml",
+      "lines": "^[ \\t]*(?:- )?[\"'\\w./-]+:(?:$|[ \\t]+(?:[^,;{]*[^,;{ \\t])?$)",
+      "minLines": 4,
+      "minHints": 3,
+      "hints": [
+        "(?m)^---\\s*$",
+        "(?m)^[\\w.-]+:(?:\\s+\\S|\\s*$)",
+        "(?m)^[ \\t]+[\\w.-]+:(?:\\s+\\S|\\s*$)",
+        "(?m)^[ \\t]*-\\s+[\\w\"'\\{\\[]",
+        "(?m)^[\\w.-]+:[ \\t]*\\n[ \\t]+(?:- )?[\\w.-]+:"
+      ]
+    },
+    {
+      "id": "markdown",
+      "wholeText": true,
+      "hints": [
+        "(?m)^#{1,6}\\s+\\S",
+        "(?m)^[ \\t]*(?:[*-]|\\d+\\.)\\s+\\S",
+        "```",
+        "\\[[^\\]]+\\]\\([^)]+\\)",
+        "\\*\\*\\S[\\s\\S]*?\\*\\*|__\\S[\\s\\S]*?__",
+        "(?m)^[ \\t]*>\\s+\\S",
+        "(?m)^\\|.*\\|\\s*$"
+      ]
+    },
+    {
+      "id": "html",
+      "unique": ["(?i)<!doctype\\s+html>"],
+      "hints": [
+        "(?i)</(?:html|head|body|div|span|p|a|ul|li|table|section|form|button|script)>",
+        "(?i)<(?:div|span|p|a|img|input|br|form|button|h[1-6])\\b[^>]*>",
+        "\\b(?:class|id|href|src)\\s*=\\s*[\"']"
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "from": "c",
+      "to": "cpp",
+      "when": "\\bstd::|\\btemplate\\s*<|\\bnamespace\\s+\\w|\\bnullptr\\b|\\bcout\\s*<<|\\b(?:public|private|protected):|\\bvirtual\\s|(?:^|\\n)[ \\t]*class\\s+\\w+|#include\\s*<(?:iostream|vector|string|map|set|memory|algorithm|utility|functional|unordered_map|sstream|fstream|optional|thread|chrono|c[a-z]+)>"
+    },
+    {
+      "from": "css",
+      "to": "scss",
+      "when": "\\$[\\w-]+\\s*:|@(?:mixin|include|extend|use|function|each)\\b"
+    },
+    {
+      "from": "javascript",
+      "to": "jsx",
+      "when": "(?:\\breturn|=>|&&|[(?=])\\s*<(?:>|[A-Za-z][\\w.]*(?:\\s[^<>]*)?/?>)[\\s\\S]*(?:</|/>)"
+    },
+    {
+      "from": "typescript",
+      "to": "tsx",
+      "when": "(?:\\breturn|=>|&&|[(?=])\\s*<(?:>|[A-Za-z][\\w.]*(?:\\s[^<>]*)?/?>)[\\s\\S]*(?:</|/>)"
+    }
+  ]
+}

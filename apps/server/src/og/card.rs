@@ -300,18 +300,36 @@ mod icon {
     /// The same extensions as the web app's `file-kind.ts`, so the card and the page it links to
     /// show the same file the same way.
     pub(super) fn of_file(name: &str) -> &'static str {
+        // A name without a dot is compared whole, after a slash: `/dockerfile`
         let extension = name
             .rsplit_once('.')
-            .map_or("", |(_, extension)| extension)
+            .map_or_else(|| format!("/{name}"), |(_, extension)| extension.to_owned())
             .to_ascii_lowercase();
         match extension.as_str() {
             "pdf" => PDF,
             "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" => ARCHIVE,
             "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "oga" | "opus" | "weba" | "aiff"
             | "mid" => AUDIO,
-            "js" | "jsx" | "ts" | "tsx" | "json" | "html" | "css" | "py" | "rs" | "go" | "java"
-            | "kt" | "swift" | "c" | "h" | "cpp" | "cs" | "rb" | "php" | "sh" | "sql" | "xml"
-            | "yaml" | "yml" | "toml" => CODE,
+            "text" | "c" | "cpp" | "cc" | "cxx" | "c++" | "h" | "hh" | "hpp" | "hxx" | "ipp"
+            | "cs" | "csx" | "css" | "dart" | "diff" | "patch" | "dockerfile" | "/dockerfile"
+            | "containerfile" | "/containerfile" | "env" | "envrc" | "flaskenv" | "ex" | "exs"
+            | "go" | "graphql" | "gql" | "graphqls" | "html" | "htm" | "xhtml" | "ini" | "cfg"
+            | "conf" | "properties" | "service" | "timer" | "socket" | "desktop"
+            | "editorconfig" | "gitconfig" | "gitmodules" | "npmrc" | "pylintrc" | "java"
+            | "js" | "mjs" | "cjs" | "json" | "jsonc" | "json5" | "jsonl" | "ndjson"
+            | "geojson" | "webmanifest" | "har" | "babelrc" | "eslintrc" | "prettierrc"
+            | "swcrc" | "jsx" | "kt" | "kts" | "log" | "lua" | "mk" | "mak" | "make"
+            | "/makefile" | "/gnumakefile" | "markdown" | "mdown" | "mdx" | "mmd" | "mermaid"
+            | "nix" | "pl" | "pm" | "php" | "phtml" | "ps1" | "psm1" | "psd1" | "py" | "pyi"
+            | "pyw" | "r" | "rprofile" | "rb" | "rake" | "gemspec" | "/gemfile" | "/rakefile"
+            | "/podfile" | "/fastfile" | "/vagrantfile" | "/brewfile" | "/guardfile" | "ru"
+            | "rs" | "scala" | "sbt" | "sc" | "scss" | "sh" | "bash" | "zsh" | "ksh" | "fish"
+            | "bashrc" | "bash_profile" | "bash_aliases" | "bash_logout" | "profile" | "zshrc"
+            | "zshenv" | "zprofile" | "zlogin" | "/pkgbuild" | "sql" | "svelte" | "swift"
+            | "tf" | "tfvars" | "hcl" | "toml" | "/pipfile" | "tsx" | "ts" | "mts" | "cts"
+            | "vue" | "xml" | "xsd" | "xsl" | "xslt" | "rss" | "atom" | "plist" | "xaml"
+            | "csproj" | "fsproj" | "vbproj" | "props" | "targets" | "resx" | "wsdl" | "yaml"
+            | "yml" | "clang-format" | "clang-tidy" | "yamllint" => CODE,
             "doc" | "docx" | "odt" | "rtf" | "txt" | "md" | "pages" | "epub" | "ppt" | "pptx"
             | "odp" | "key" => DOCUMENT,
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "svg" | "heic" | "heif"
@@ -333,7 +351,10 @@ mod tests {
     fn a_file_has_the_icon_its_page_gives_it() {
         assert_eq!(icon::of_file("Trip.MP4"), icon::of_file("clip.webm"));
         assert_ne!(icon::of_file("report.pdf"), icon::of_file("report.docx"));
-        for plain in ["README", "Minutes of 12.03", "backup.old"] {
+        for code in ["main.rs", "Program.cs", "main.tf", "Dockerfile", "a/b.vue"] {
+            assert_eq!(icon::of_file(code), icon::of_file("app.js"), "{code}");
+        }
+        for plain in ["README", "log", "Minutes of 12.03", "backup.old"] {
             assert_eq!(icon::of_file(plain), icon::of_file(""), "{plain}");
         }
     }

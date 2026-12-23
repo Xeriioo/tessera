@@ -68,7 +68,7 @@ export function FileList({
           >
             <FileTile mark={tileMarkOf(name)} />
             <div className="min-w-0 flex-1">
-              {onOpen && viewedKindOf(name) ? (
+              {onOpen && viewedKindOf(name, file.sizeBytes) ? (
                 <button
                   className="block max-w-full rounded-sm text-left underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => onOpen(file.id)}

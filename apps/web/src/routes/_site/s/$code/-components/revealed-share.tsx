@@ -1,9 +1,10 @@
 import type { components } from "@tessera/api/schema";
 import { formatBytes } from "@tessera/ui/lib/format";
-import { languageLabel } from "@tessera/upload/languages";
+import { languageFromPath, languageLabel } from "@tessera/upload/languages";
 import { Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useLineLink } from "@/components/code-view/use-line-link";
 import { DotReveal } from "@/components/dots/dot-reveal";
 import { Panel, PanelTop, PanelHeading, PanelBase } from "@/components/panel";
 import type { PanelWidth } from "@/components/panel";
@@ -11,6 +12,7 @@ import { PanelButton } from "@/components/panel-button";
 import { useJoinedDownload } from "@/hooks/use-joined-download";
 import { useShareTicket } from "@/hooks/use-share";
 import { buildThumbnailUrl, buildTransferUrl } from "@/lib/api/share";
+import { linesIn } from "@/lib/line-link";
 import * as m from "@/paraglide/messages";
 import { splitPath } from "@/routes/_site/-components/file-kind";
 import { FileHero, TileHero } from "@/routes/_site/-components/file-tile";
@@ -52,6 +54,8 @@ const MAX_TILE_BYTES = 6 * 1024 * 1024;
  */
 type PreviewPlan =
   | { type: "text" }
+  /** One source file, read the way a note is. */
+  | { type: "code" }
   | { type: "file"; Component: FilePreviewComponent }
   /** Several files, at least one of which the page can show. */
   | { type: "gallery" }
@@ -76,11 +80,17 @@ function resolvePreviewPlan(data: PublicShare): PreviewPlan {
     return { type: "none" };
   }
   if (data.files.length > 1) {
-    const shows = data.files.some((file) => viewedKindOf(file.filename ?? ""));
+    const shows = data.files.some((file) =>
+      viewedKindOf(file.filename ?? "", file.size_bytes)
+    );
     return { type: shows ? "gallery" : "none" };
   }
-  const filename = data.files[0]?.filename;
+  const [file] = data.files;
+  const filename = file?.filename;
   const Component = filename ? resolveFilePreview(filename) : null;
+  if (filename && viewedKindOf(filename, file.size_bytes) === "code") {
+    return { type: "code" };
+  }
   return Component ? { Component, type: "file" } : { type: "none" };
 }
 
@@ -108,9 +118,8 @@ export function RevealedShare({
   // before that: downloading would spend the one retrieval and show nothing.
   const files = viewedFiles(code, data, ticket.data?.ticket);
   const photos = files.filter(isPhoto);
-  const [viewing, setViewing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(() => linkedFile(data));
   const textHidden = plan.type === "text" && oneTime && !requested;
-  const textShown = plan.type === "text" && !textHidden;
   const listed = listedFiles(data, photos);
   const adding = useAdding(code, password);
   const [editing, setEditing] = useState(false);
@@ -119,20 +128,19 @@ export function RevealedShare({
       onDownloadOne(file.id);
     }
   };
-  const text = useTextContent({
-    language: data.language,
-    sizeBytes: data.size_bytes,
-    url:
-      textShown && ticket.data
-        ? buildTransferUrl(code, "raw", ticket.data.ticket)
-        : undefined,
+  const text = useShownText({
+    code,
+    data,
+    failed: ticket.isError,
+    plan: textHidden ? { type: "none" } : plan,
+    ticket: ticket.data?.ticket,
   });
 
   return (
     <Panel width={widthOf(data, plan, textHidden)}>
       <PanelTop>
         {textHidden && <TileHero mark="note" />}
-        {data.kind !== "text" && (
+        {data.kind !== "text" && !text && (
           <FileFront
             code={code}
             failed={ticket.isError}
@@ -147,12 +155,7 @@ export function RevealedShare({
         <PanelHeading message={data.message} title={titleOf(data)}>
           <p>{detailsOf(data)}</p>
         </PanelHeading>
-        {textShown && (
-          <TextPreview
-            content={ticket.isError ? { status: "error" } : text}
-            language={data.language}
-          />
-        )}
+        {text && <SharedText content={text} />}
       </PanelTop>
 
       <PanelBase>
@@ -168,7 +171,7 @@ export function RevealedShare({
         <Notices
           failed={failed}
           file={!textHidden}
-          oneTime={oneTime && !textShown}
+          oneTime={oneTime && !text}
         />
         {textHidden ? (
           <PanelButton
@@ -181,7 +184,7 @@ export function RevealedShare({
             onDownload={onDownload}
             several={data.files.length > 1}
             state={state}
-            text={textShown && !ticket.isError ? text : undefined}
+            text={text ?? undefined}
           />
         )}
         <Upkeep
@@ -195,7 +198,7 @@ export function RevealedShare({
           usesRemaining={data.uses_remaining}
         />
       </PanelBase>
-      {viewing !== null && (
+      {viewing !== null && files.length > 0 && (
         <FileViewer
           files={files}
           onClosed={() => setViewing(null)}
@@ -232,6 +235,51 @@ function Upkeep({
       {owned && <OwnerBar code={data.code} editing={editing} onEdit={onEdit} />}
     </>
   );
+}
+
+/** The file the address points at the lines of, in a share of several. */
+function linkedFile({ files }: PublicShare): string | null {
+  const place = linesIn(window.location.href, false)?.file;
+  return (place && files[place - 1]?.id) || null;
+}
+
+/**
+ * The text on the page, a note's or a source file's. `null` when there is
+ * none, or when a file named like source code has something else inside.
+ */
+function useShownText({
+  code,
+  data,
+  failed,
+  plan,
+  ticket,
+}: {
+  code: string;
+  data: PublicShare;
+  /** The ticket was refused. */
+  failed: boolean;
+  plan: PreviewPlan;
+  ticket?: string;
+}): TextContent | null {
+  const isCode = plan.type === "code";
+  const shown = isCode || plan.type === "text";
+  const source = isCode ? "download" : "raw";
+  const read = useTextContent({
+    language: data.language,
+    name: data.files[0]?.filename ?? data.title,
+    sizeBytes: data.size_bytes,
+    url: shown && ticket ? buildTransferUrl(code, source, ticket) : undefined,
+  });
+  if (!shown) {
+    return null;
+  }
+  const text: TextContent = failed ? { status: "error" } : read;
+  const unreadable = text.status === "binary" || text.status === "error";
+  return isCode && unreadable ? null : text;
+}
+
+function SharedText({ content }: { content: TextContent }) {
+  return <TextPreview content={content} link={useLineLink()} />;
 }
 
 /** What to know before pressing the button, or after it did nothing. */
@@ -305,9 +353,9 @@ function viewedFiles(
   if (!ticket || data.kind !== "file") {
     return [];
   }
-  return data.files.flatMap((file) => {
+  return data.files.flatMap((file, index) => {
     const { name } = splitPath(file.filename ?? "");
-    const kind = viewedKindOf(name);
+    const kind = viewedKindOf(name, file.size_bytes);
     if (!kind) {
       return [];
     }
@@ -319,6 +367,7 @@ function viewedFiles(
       id: file.id,
       kind,
       name,
+      place: index + 1,
       thumb: file.has_preview
         ? buildThumbnailUrl(code, file.id, ticket)
         : itself,
@@ -496,12 +545,17 @@ function widthOf(
   plan: PreviewPlan,
   textHidden: boolean
 ): PanelWidth {
+  if (plan.type === "code") {
+    return "code";
+  }
   if (plan.type === "text" && !textHidden) {
-    return "text";
+    return codeLanguage(data) ? "code" : "text";
   }
   if (plan.type === "gallery") {
-    const photos = data.files.filter(({ filename }) =>
-      ["image", "svg", "video"].includes(viewedKindOf(filename ?? "") ?? "")
+    const photos = data.files.filter(({ filename, size_bytes: size }) =>
+      ["image", "svg", "video"].includes(
+        viewedKindOf(filename ?? "", size) ?? ""
+      )
     );
     return photos.length > 4 ? "gallery" : "media";
   }
@@ -554,6 +608,8 @@ function detailsOf(data: PublicShare): string {
         ? m.share_file_count({ count: data.files.length })
         : (first?.filename ?? codeLanguage(data))
     );
+  } else if (data.files.length === 1) {
+    parts.push(codeLanguage(data));
   }
   if (typeof data.size_bytes === "number") {
     parts.push(formatBytes(data.size_bytes));
@@ -562,7 +618,7 @@ function detailsOf(data: PublicShare): string {
 }
 
 function codeLanguage(data: PublicShare): string | null {
-  return data.language && data.language !== "plaintext"
-    ? languageLabel(data.language)
-    : null;
+  const language =
+    data.language ?? languageFromPath(data.files[0]?.filename ?? "");
+  return language && language !== "plaintext" ? languageLabel(language) : null;
 }
