@@ -1,5 +1,11 @@
 # extension
 
+## 2.1.1
+
+### Patch Changes
+
+- [#31](https://github.com/Xeriioo/tessera/pull/31) [`dfa9940`](https://github.com/Xeriioo/tessera/commit/dfa9940e5e8215b038ee475796a4b40e425f164d) Thanks [@Xeriioo](https://github.com/Xeriioo)! - A browser set to a language the extension does not speak shows it in English. It was shown in Traditional Chinese.
+
 ## 2.1.0
 
 No changes in this release.

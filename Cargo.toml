@@ -9,7 +9,7 @@ resolver = "3"
 members = ["apps/cli", "apps/dev", "apps/server", "crates/*"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.1.1"
 edition = "2024"
 rust-version = "1.100"
 publish = false
