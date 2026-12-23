@@ -424,6 +424,21 @@ impl UploadRepository {
         })
     }
 
+    /// Where an upload is recorded to have got to, `None` once it is over.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UploadRepositoryError`] if the query fails.
+    pub async fn offset_of(&self, id: UploadId) -> Result<Option<u64>, UploadRepositoryError> {
+        let offset: Option<i64> = UploadEntity::find_by_id(id.to_string())
+            .select_only()
+            .column(upload::Column::OffsetBytes)
+            .into_tuple()
+            .one(&self.connection)
+            .await?;
+        Ok(offset.and_then(|offset| u64::try_from(offset).ok()))
+    }
+
     /// Finds a session, whether or not it has expired.
     ///
     /// Expiry is the caller's decision, kept separate so "gone" and "never

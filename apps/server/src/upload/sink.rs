@@ -35,7 +35,11 @@
 //! arithmetic is pinned by the unit tests below instead of by the run against a
 //! real store.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    hash::{Hash as _, Hasher as _},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use bytes::Bytes;
 use object_store::{
@@ -43,6 +47,7 @@ use object_store::{
     multipart::{MultipartStore, PartId},
     path::Path as ObjectPath,
 };
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::error::{Error, ErrorCode, Result};
 
@@ -180,6 +185,28 @@ pub fn next_part_number(taken: usize) -> i32 {
     FIRST_PART.saturating_add(i32::try_from(taken).unwrap_or(i32::MAX))
 }
 
+/// One lock for every so many uploads: two that share one wait on each other for
+/// the time of a write, and nothing has to be cleaned up after them.
+static TURNS: [Mutex<()>; 64] = [const { Mutex::const_new(()) }; 64];
+
+/// Waits until nobody else is writing to the file of the upload `id`.
+///
+/// Held from checking the recorded offset to recording the next one. A request
+/// whose client gave up on it can still be running when the client carries on
+/// with another, and without this it would cut the file back to where it was
+/// itself.
+pub async fn turn(id: &str) -> MutexGuard<'static, ()> {
+    let mut hasher = std::hash::DefaultHasher::new();
+    id.hash(&mut hasher);
+    let count = u64::try_from(TURNS.len()).unwrap_or(1);
+    let at = usize::try_from(hasher.finish() % count).unwrap_or(0);
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "a remainder is below what it was divided by"
+    )]
+    TURNS[at].lock().await
+}
+
 impl Sink {
     /// Writes whole parts, returning what the store took.
     ///
@@ -216,11 +243,10 @@ impl Sink {
             Self::Appending { path } => {
                 use tokio::io::{AsyncSeekExt as _, AsyncWriteExt as _};
                 let file = tokio::fs::OpenOptions::new().write(true).open(path).await?;
-                // Cut back to what is recorded before adding to it. Two
-                // requests can both append before either records its offset,
-                // and the loser has already put its bytes in the file, so
-                // without this the next legitimate write lands after them.
-                // Truncating makes the write idempotent about where it starts.
+                // Cut back to what is recorded before adding to it: a write
+                // that failed half way, or whose offset was never recorded,
+                // left bytes behind that the next one must not land after. The
+                // caller holds the [`turn`], so `at` is where the file is.
                 file.set_len(at).await?;
                 let mut file = file;
                 file.seek(std::io::SeekFrom::End(0)).await?;

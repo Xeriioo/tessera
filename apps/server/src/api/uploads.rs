@@ -724,6 +724,15 @@ pub async fn append(
             )
         };
         if !parts.is_empty() {
+            let _turn = if sink.buffers() {
+                None
+            } else {
+                let turn = crate::upload::sink::turn(&upload.id.to_string()).await;
+                if state.uploads.offset_of(upload.id).await? != Some(offset) {
+                    return Err(Error::new(ErrorCode::UploadConflict));
+                }
+                Some(turn)
+            };
             let written = sink.write(&upload.object_key, taken, offset, parts).await?;
             let was = offset;
             offset = offset.saturating_add(written.accepted);

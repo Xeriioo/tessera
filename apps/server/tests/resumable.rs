@@ -350,6 +350,44 @@ async fn two_requests_at_the_same_offset_do_not_interleave() {
     assert!(got[2048..].iter().all(|byte| *byte == 3));
 }
 
+/// The client gave up on a request, carried on with another, and then the first
+/// one's last bytes come out of whatever proxy was holding them.
+#[tokio::test]
+async fn a_request_given_up_on_cannot_cut_the_file_back() {
+    let app = TestApp::ready().await;
+    let (id, token, _) = open(&app, "resumed.bin", 12).await;
+
+    let (held, chunks) = tokio::sync::mpsc::channel::<Result<&'static [u8], std::io::Error>>(1);
+    let stale = app.send(
+        Request::builder()
+            .method(Method::PATCH)
+            .uri(format!("/api/v1/uploads/{id}"))
+            .header("content-type", "application/offset+octet-stream")
+            .header("upload-offset", "0")
+            .header("x-upload-token", &token),
+        Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(chunks)),
+    );
+    let carried_on = async {
+        held.send(Ok(b"aaaa")).await.expect("still read");
+        while head(&app, &id, &token).await.1 != Some(4) {
+            tokio::task::yield_now().await;
+        }
+        let (status, ..) = patch(&app, &id, &token, 4, b"bbbb".to_vec()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        held.send(Ok(b"xx")).await.expect("still read");
+        drop(held);
+    };
+    let (stale, ()) = tokio::join!(stale, carried_on);
+    expect_status(stale, StatusCode::CONFLICT).await;
+
+    let (status, _, body) = patch(&app, &id, &token, 8, b"cccc".to_vec()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let share: serde_json::Value = serde_json::from_str(&body).expect("a share");
+    let code = share["code"].as_str().expect("a code");
+    let served = app.get(&format!("/s/{code}/download")).await;
+    assert_eq!(body_string(served).await, "aaaabbbbcccc");
+}
+
 /// A session reserves the room it declared, so two cannot be promised the same
 /// free space.
 ///
