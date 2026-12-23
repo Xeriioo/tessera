@@ -34,7 +34,7 @@ ignore = "0.4.33"
 # Fuzzy matching for that search, as fzf and Helix do it.
 nucleo-matcher = "0.3.1"
 # Only the matrix and its text rendering; no image formats.
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
 # Pictures through kitty, sixel or iTerm2 graphics, where the terminal has one.
 ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"] }
