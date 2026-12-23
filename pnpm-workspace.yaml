@@ -12,7 +12,7 @@ catalog:
   # web already pinned 3.8.0; kept as is.
   recharts: 3.8.0
   zod: ^4.4.3
-  typescript: ^6.0.3
+  typescript: ^7.1.2
   "@types/node": ^22.20.1
   lucide-react: ^1.27.0
   next-themes: ^0.4.6

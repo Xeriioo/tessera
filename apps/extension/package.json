@@ -40,7 +40,7 @@
     "@wxt-dev/i18n": "^0.2.4",
     "@wxt-dev/module-react": "^1.1.5",
     "tailwindcss": "catalog:",
-    "typescript": "^5.9.3",
+    "typescript": "^7.1.2",
     "vite-plus": "catalog:",
     "web-ext": "^10.5.0",
     "wxt": "^0.21.3"
