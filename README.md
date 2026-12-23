@@ -1,3 +1,5 @@
+> Tessera is now called Okran. It continues at [Xeriioo/okran](https://github.com/Xeriioo/okran), starting at version 1.0.0, and this repository no longer changes. [How to move an instance](https://okran.app/docs/upgrade#coming-from-tessera).
+
 <h1 align="center">
   <img src="apps/web/public/favicon.svg" alt="" width="72" height="72" /><br />
   Tessera
