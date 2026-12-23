@@ -63,7 +63,7 @@ export interface Uploader {
     code: string,
     settings: ShareSettings,
     managementToken?: string
-  ) => Promise<void>;
+  ) => Promise<ShareResponse>;
   deleteShare: (code: string, managementToken?: string) => Promise<void>;
   /** A share as the result screen shows it, with its link on this instance. */
   toResult: (share: ShareResponse) => UploadResultData;

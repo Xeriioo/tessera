@@ -12,7 +12,9 @@ import { useScrollFade } from "./use-scroll-fade";
 import { viewedKindOf } from "./viewed-file";
 
 export interface ListedFile {
-  id: number;
+  /** Who added it, on a share its visitors add to. */
+  addedBy?: string;
+  id: string;
   path: string;
   sizeBytes: number;
 }
@@ -32,12 +34,15 @@ export function FileList({
   disabled?: boolean;
   files: ListedFile[];
   /** Only when the files can be taken one at a time. */
-  onDownload?: (id: number) => void;
+  onDownload?: (id: string) => void;
   /** Shows a file, for those the page can show. */
-  onOpen?: (id: number) => void;
+  onOpen?: (id: string) => void;
 }) {
   const { fade, props } = useScrollFade();
   const shared = sharedFolder(files);
+  if (files.length === 0) {
+    return null;
+  }
 
   return (
     <ul
@@ -53,6 +58,9 @@ export function FileList({
     >
       {files.map((file) => {
         const { folder, name } = splitPath(file.path);
+        const beside = [folder !== shared && folder, file.addedBy]
+          .filter(Boolean)
+          .join(" · ");
         return (
           <li
             className="flex min-h-15 shrink-0 items-center gap-3.5 py-2.5"
@@ -71,9 +79,9 @@ export function FileList({
               ) : (
                 <FileName name={name} />
               )}
-              {folder && folder !== shared && (
+              {beside && (
                 <p className="truncate text-muted-foreground text-xs">
-                  {folder}
+                  {beside}
                 </p>
               )}
             </div>

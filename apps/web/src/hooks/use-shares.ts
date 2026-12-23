@@ -25,12 +25,15 @@ export const SHARES_PAGE_SIZE = 20;
  */
 export const MY_SHARES_KEY = ["shares", "mine"] as const;
 
-/** Which of the account's shares: made by it, received, or received through one request. */
-export type ShareSource = "made" | "received" | { request: string };
+/** Which of the account's shares: made by it, kept open, received, or received through one request. */
+export type ShareSource = "made" | "received" | "spaces" | { request: string };
 
 function sourceQuery(source: ShareSource) {
-  return typeof source === "object"
-    ? { request: source.request }
+  if (typeof source === "object") {
+    return { request: source.request };
+  }
+  return source === "spaces"
+    ? { space: true }
     : { received: source === "received" };
 }
 

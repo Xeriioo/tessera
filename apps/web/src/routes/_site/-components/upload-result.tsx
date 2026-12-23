@@ -197,6 +197,14 @@ export function UploadResult({ onReset, result }: UploadResultProps) {
               burnAfterReading: result.maxUses === 1,
               expiresInMinutes: result.expiresInMinutes,
               hasPassword: result.hasPassword,
+              // Only an account keeps a share open, and only one of files
+              open:
+                result.managementToken || result.kind !== "file"
+                  ? undefined
+                  : {
+                      contributions: result.encrypted ? undefined : false,
+                      space: false,
+                    },
               passwordIsKey: result.passwordIsKey,
             }}
             managementToken={result.managementToken}

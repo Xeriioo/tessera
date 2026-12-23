@@ -637,6 +637,8 @@ export const shareSettingsSchema = z
     blockedExtensions: z.string(),
     // share.strip_metadata
     stripMetadata: z.boolean(),
+    // share.spaces
+    spaces: z.boolean(),
     // share.access_log.enabled
     accessLogEnabled: z.boolean(),
     // share.access_log.retention_days: cannot be 0 while enabled

@@ -21,7 +21,7 @@ export function Gallery({
   onOpen,
 }: {
   files: ViewedFile[];
-  onOpen: (id: number) => void;
+  onOpen: (id: string) => void;
 }) {
   const [all, setAll] = useState(false);
   const mobile = useIsMobile();

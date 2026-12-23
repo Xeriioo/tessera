@@ -2,6 +2,7 @@ import { Label } from "@tessera/ui/components/label";
 import { Switch } from "@tessera/ui/components/switch";
 import { toast } from "@tessera/ui/components/toast";
 import type { ShareSettings } from "@tessera/upload";
+import { minutesUntil } from "@tessera/upload";
 import { useState } from "react";
 
 import { useCapabilities } from "@/hooks/use-capabilities";
@@ -29,6 +30,16 @@ export interface ShareSettingsSnapshot {
   passwordIsKey?: boolean;
   /** The readable end of the link, when it has one. */
   alias?: string;
+  /** Absent where neither can be had: an anonymous upload, a note, a link. */
+  open?: Openness;
+}
+
+/** What makes a share one that lives on. */
+export interface Openness {
+  /** No end date and no limit, for as long as its owner wants. */
+  space: boolean;
+  /** Whether visitors add files too. Absent on an encrypted share, which they cannot seal for. */
+  contributions?: boolean;
 }
 
 /**
@@ -40,7 +51,7 @@ export interface ShareSettingsSnapshot {
  * `managementToken`, a signed-in user's own share passes none and uses the
  * session.
  *
- * Expiry and burn-after-reading update optimistically: the screen changes
+ * The switches and the expiry update optimistically: the screen changes
  * first and reverts with an error on failure. The password needs typing and
  * a save, so `SharePasswordField` handles it.
  */
@@ -56,25 +67,32 @@ export function ShareSettingsPanel({
   onChange?: (snapshot: ShareSettingsSnapshot) => void;
 }) {
   const capabilities = useCapabilities();
-  const [expiresInMinutes, setExpiresInMinutes] = useState(
-    initial.expiresInMinutes
-  );
-  const [burnAfterReading, setBurnAfterReading] = useState(
-    initial.burnAfterReading
-  );
-  const [hasPassword, setHasPassword] = useState(initial.hasPassword);
-  const [alias, setAlias] = useState(initial.alias);
+  const [now, setNow] = useState(initial);
+  const { alias, burnAfterReading, expiresInMinutes, hasPassword, open } = now;
+  const spaces = open?.space === true || capabilities.data?.spaces === true;
+
+  const changed = (change: Partial<ShareSettingsSnapshot>) => {
+    const next = { ...now, ...change };
+    setNow(next);
+    return next;
+  };
 
   const applySettings = async (
     settings: ShareSettings,
-    next: ShareSettingsSnapshot,
-    rollback: () => void
+    change: Partial<ShareSettingsSnapshot>
   ) => {
+    const next = changed(change);
     try {
-      await uploader.updateShare(code, settings, managementToken);
-      onChange?.(next);
+      const share = await uploader.updateShare(code, settings, managementToken);
+      // Closing a space gives it the instance's end date
+      const ended =
+        settings.space === false
+          ? { ...next, expiresInMinutes: minutesUntil(share.expires_at) }
+          : next;
+      setNow(ended);
+      onChange?.(ended);
     } catch (error) {
-      rollback();
+      setNow(now);
       toast.add({
         description: apiErrorMessage(error, m.common_try_again()),
         title: m.upload_result_update_failed(),
@@ -83,70 +101,76 @@ export function ShareSettingsPanel({
     }
   };
 
-  const handleExpiryChange = (next: number | undefined) => {
-    const previous = expiresInMinutes;
-    setExpiresInMinutes(next);
+  const handleSpaceChange = (space: boolean) =>
     applySettings(
-      { expiresInMinutes: next },
-      { alias, burnAfterReading, expiresInMinutes: next, hasPassword },
-      () => setExpiresInMinutes(previous)
+      { space },
+      {
+        open: { ...open, space },
+        ...(space && { burnAfterReading: false, expiresInMinutes: undefined }),
+      }
     );
-  };
 
   // `max_uses` counts retrievals from now, so turning it on after the share was opened
   // still allows one more.
-  const handleBurnAfterReadingChange = (checked: boolean) => {
-    setBurnAfterReading(checked);
+  const handleBurnAfterReadingChange = (checked: boolean) =>
     applySettings(
       { maxUses: checked ? 1 : undefined },
-      { alias, burnAfterReading: checked, expiresInMinutes, hasPassword },
-      () => setBurnAfterReading(!checked)
+      { burnAfterReading: checked }
     );
-  };
-
-  const handlePasswordChange = (next: boolean) => {
-    const kept = next ? alias : undefined;
-    setHasPassword(next);
-    setAlias(kept);
-    onChange?.({
-      alias: kept,
-      burnAfterReading,
-      expiresInMinutes,
-      hasPassword: next,
-    });
-  };
-
-  const handleAliasChange = (next: string | undefined) => {
-    setAlias(next);
-    onChange?.({
-      alias: next,
-      burnAfterReading,
-      expiresInMinutes,
-      hasPassword,
-    });
-  };
 
   return (
     <div className="flex flex-col gap-3">
-      <ShareExpiryField
-        maxHours={capabilities.data?.max_expiry_hours}
-        minutes={expiresInMinutes}
-        onChange={handleExpiryChange}
-      />
-
-      <div className="flex items-center justify-between gap-2">
-        <Label
-          className="font-normal text-sm"
-          htmlFor="share-result-burn-after-reading"
-        >
-          {m.upload_settings_burn_after_reading()}
-        </Label>
-        <Switch
-          checked={burnAfterReading}
-          id="share-result-burn-after-reading"
-          onCheckedChange={handleBurnAfterReadingChange}
+      {open && spaces && (
+        <OpenField
+          checked={open.space}
+          hint={m.share_space_hint()}
+          id="share-result-space"
+          label={m.share_space_label()}
+          onChange={handleSpaceChange}
         />
-      </div>
+      )}
+      {!open?.space && (
+        <>
+          <ShareExpiryField
+            maxHours={capabilities.data?.max_expiry_hours}
+            minutes={expiresInMinutes}
+            onChange={(next) =>
+              applySettings(
+                { expiresInMinutes: next },
+                { expiresInMinutes: next }
+              )
+            }
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <Label
+              className="font-normal text-sm"
+              htmlFor="share-result-burn-after-reading"
+            >
+              {m.upload_settings_burn_after_reading()}
+            </Label>
+            <Switch
+              checked={burnAfterReading}
+              id="share-result-burn-after-reading"
+              onCheckedChange={handleBurnAfterReadingChange}
+            />
+          </div>
+        </>
+      )}
+      {open?.contributions !== undefined && (
+        <OpenField
+          checked={open.contributions}
+          hint={m.share_contributions_hint()}
+          id="share-result-contributions"
+          label={m.share_contributions_label()}
+          onChange={(contributions) =>
+            applySettings(
+              { contributions },
+              { open: { ...open, contributions } }
+            )
+          }
+        />
+      )}
 
       {initial.passwordIsKey ? (
         <p className="text-sm">{m.upload_result_password_is_key()}</p>
@@ -156,7 +180,11 @@ export function ShareSettingsPanel({
           hasAlias={alias !== undefined}
           initialHasPassword={initial.hasPassword}
           managementToken={managementToken}
-          onChange={handlePasswordChange}
+          onChange={(next) =>
+            onChange?.(
+              changed({ alias: next ? alias : undefined, hasPassword: next })
+            )
+          }
         />
       )}
 
@@ -165,7 +193,43 @@ export function ShareSettingsPanel({
         code={code}
         hasPassword={hasPassword}
         managementToken={managementToken}
-        onChange={handleAliasChange}
+        onChange={(next) => onChange?.(changed({ alias: next }))}
+      />
+    </div>
+  );
+}
+
+function OpenField({
+  checked,
+  hint,
+  id,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  hint: string;
+  id: string;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-0.5">
+        <Label className="font-normal text-sm" htmlFor={id}>
+          {label}
+        </Label>
+        <p
+          className="text-pretty text-muted-foreground text-xs"
+          id={`${id}-hint`}
+        >
+          {hint}
+        </p>
+      </div>
+      <Switch
+        aria-describedby={`${id}-hint`}
+        checked={checked}
+        id={id}
+        onCheckedChange={onChange}
       />
     </div>
   );

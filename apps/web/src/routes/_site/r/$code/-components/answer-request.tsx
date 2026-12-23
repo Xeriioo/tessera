@@ -24,14 +24,17 @@ import {
   offersMetadata,
   stripsMetadata,
 } from "@/routes/_site/-components/metadata-field";
+import {
+  rememberedName,
+  rememberName,
+  SenderName,
+} from "@/routes/_site/-components/sender-name";
 import { SendingFiles } from "@/routes/_site/-components/sending-files";
 import { useFileIntake } from "@/routes/_site/-components/use-file-intake";
 import { useSubmit } from "@/routes/_site/-components/use-submit";
 
 import { ExpectedFiles } from "./expected-files";
 
-/** Asked once per browser: friends answer more than one request. */
-const NAME_KEY = "tessera-sender-name";
 /** Long enough to see the last file land before the page says so in words. */
 const LANDING_MS = 1000;
 
@@ -50,7 +53,7 @@ export function AnswerRequest({
 }) {
   const { data: capabilities } = useCapabilities();
   const { cancel, progress, reset, start, status } = useSubmit();
-  const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? "");
+  const [name, setName] = useState(rememberedName);
   const [keepMetadata, setKeepMetadata] = useState(false);
   const [files, setFiles] = useState<FileEntry[]>([]);
   /** Chosen and not sent yet, where the request says what it expects. */
@@ -85,8 +88,7 @@ export function AnswerRequest({
   };
 
   const send = (entries: FileEntry[]) => {
-    const senderName = name.trim();
-    localStorage.setItem(NAME_KEY, senderName);
+    const senderName = rememberName(name);
     setFiles(entries);
     setFailure(null);
     start(
@@ -98,7 +100,7 @@ export function AnswerRequest({
             request: {
               code: request.code,
               password,
-              senderName: senderName || undefined,
+              senderName,
             },
             signal,
             stripMetadata: stripsMetadata(offered, keepMetadata),
@@ -263,33 +265,6 @@ function Asked({ request }: { request: PublicFileRequest }) {
         </p>
       )}
     </header>
-  );
-}
-
-function SenderName({
-  name,
-  onChange,
-}: {
-  name: string;
-  onChange: (name: string) => void;
-}) {
-  return (
-    <label
-      className="flex items-center justify-between gap-4 text-sm"
-      htmlFor="sender-name"
-    >
-      <span className="shrink-0">{m.request_your_name()}</span>
-      {/* 16px on a phone: iOS zooms the page into anything smaller */}
-      <input
-        autoComplete="name"
-        className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2.5 text-right text-base outline-none transition-colors placeholder:text-muted-foreground hover:bg-tile/60 focus:bg-tile sm:text-sm"
-        id="sender-name"
-        maxLength={64}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={m.request_optional()}
-        value={name}
-      />
-    </label>
   );
 }
 

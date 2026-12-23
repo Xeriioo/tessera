@@ -35,7 +35,7 @@ export function useSubmit() {
     run: (
       onProgress: (percent: number) => void,
       signal: AbortSignal
-    ) => Promise<UploadResultData>,
+    ) => Promise<UploadResultData | null>,
     /** Shows the failure in place of the toast. `at` is the percentage reached. */
     onFailure?: (reason: string, at: number) => void
   ) => {

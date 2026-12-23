@@ -12,6 +12,11 @@ import { MyShares } from "./-components/my-shares";
  * to the same page. A 1-based `page` instead of `offset` keeps the URL readable.
  */
 const searchSchema = z.object({
+  // Anything else is all of them, like leaving it out
+  only: z.preprocess(
+    (value) => (value === "spaces" ? value : undefined),
+    z.literal("spaces").optional()
+  ),
   // oxlint-disable-next-line promise/prefer-await-to-then -- zod's catch, not a Promise's
   page: z.coerce.number().int().min(1).catch(1),
 });
@@ -24,13 +29,13 @@ export const Route = createFileRoute("/_site/shares/")({
 });
 
 function SharesPage() {
-  const { page } = Route.useSearch();
+  const { only, page } = Route.useSearch();
 
   return (
     <PageShell>
       <PageHeader title={m.shares_page_title()} />
       <div className="mt-6">
-        <MyShares page={page} />
+        <MyShares only={only} page={page} />
       </div>
     </PageShell>
   );

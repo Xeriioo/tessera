@@ -325,8 +325,8 @@ function SealedFiles({ code, data, opened, password, shareKey }: OpenedProps) {
     );
   };
 
-  const handleDownloadListed = (index: number) => {
-    const file = opened.files.find((entry) => entry.index === index);
+  const handleDownloadListed = (id: string) => {
+    const file = opened.files.find((entry) => String(entry.index) === id);
     if (file) {
       handleDownloadFile(file);
     }
@@ -358,7 +358,7 @@ function SealedFiles({ code, data, opened, password, shareKey }: OpenedProps) {
           <FileList
             disabled={busy}
             files={opened.files.map((file) => ({
-              id: file.index,
+              id: String(file.index),
               path: file.path,
               sizeBytes: file.plainBytes,
             }))}

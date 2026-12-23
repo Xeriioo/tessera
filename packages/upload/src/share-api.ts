@@ -199,7 +199,7 @@ export async function updateShare(
   code: string,
   settings: ShareSettings,
   managementToken?: string
-): Promise<void> {
+): Promise<ShareResponse> {
   const body: PatchShareRequest = {};
   if ("expiresInMinutes" in settings) {
     // On creation 0 means "never expires"; PATCH says that with null.
@@ -236,7 +236,7 @@ export async function updateShare(
     }
   }
 
-  await accepted(
+  const response = await accepted(
     await request(context, `/api/v1/shares/${encodeURIComponent(code)}`, {
       body: JSON.stringify(body),
       headers,
@@ -244,6 +244,7 @@ export async function updateShare(
     }),
     "Update failed"
   );
+  return (await response.json()) as ShareResponse;
 }
 
 /**

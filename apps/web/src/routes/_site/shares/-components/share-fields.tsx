@@ -107,6 +107,10 @@ export function ShareNotes({ share }: { share: Share }) {
       {share.request && (
         <span className="max-w-48 truncate">{share.request.title}</span>
       )}
+      {share.space && <span className="shrink-0">{m.shares_note_space()}</span>}
+      {share.contributions && (
+        <span className="shrink-0">{m.shares_note_contributions()}</span>
+      )}
       {share.has_password && (
         <span className="inline-flex shrink-0 items-center gap-1">
           <LockKeyhole aria-hidden="true" className="size-3" />

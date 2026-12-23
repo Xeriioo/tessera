@@ -416,6 +416,7 @@ describe("shareSettingsSchema", () => {
     inlineThresholdBytes: 0,
     maxTextBytes: 1,
     retainAfterDeathHours: 0,
+    spaces: true,
     stripMetadata: true,
     ticketIdleHours: 1,
     ticketTtlHours: 1,

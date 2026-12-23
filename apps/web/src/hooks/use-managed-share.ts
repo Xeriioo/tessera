@@ -18,7 +18,7 @@ type ShareResponse = components["schemas"]["ShareResponse"];
  */
 export function useManagedShare(
   code: string,
-  managementToken: string | undefined,
+  managementToken?: string,
   enabled = true
 ) {
   const queryClient = useQueryClient();

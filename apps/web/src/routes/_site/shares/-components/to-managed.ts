@@ -21,6 +21,13 @@ export function toManaged(share: Share): ManagedShare {
       burnAfterReading: share.uses_remaining === 1,
       expiresInMinutes: result.expiresInMinutes,
       hasPassword: share.has_password,
+      open:
+        share.kind === "file" && !share.private
+          ? {
+              contributions: share.encryption ? undefined : share.contributions,
+              space: share.space,
+            }
+          : undefined,
       passwordIsKey: share.encryption === "password",
     },
     keyMissing: share.encryption === "link" && !key,

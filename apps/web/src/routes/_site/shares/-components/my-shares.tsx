@@ -24,6 +24,7 @@ import type { ManagedShare } from "../../-components/manage-share-dialog";
 import { DeleteShareDialog } from "./delete-share-dialog";
 import { shareState } from "./share-fields";
 import type { Share } from "./share-fields";
+import { SharesFilter } from "./shares-filter";
 import { SharesList } from "./shares-list";
 import { SharesPagination } from "./shares-pagination";
 import { SharesTable } from "./shares-table";
@@ -37,9 +38,9 @@ import { toManaged } from "./to-managed";
  * the right layout instead of flashing the table before the list. A page holds at most
  * 20 rows, so the extra DOM is negligible.
  */
-export function MyShares({ page }: { page: number }) {
+export function MyShares({ only, page }: { only?: "spaces"; page: number }) {
   const offset = (page - 1) * SHARES_PAGE_SIZE;
-  const shares = useMyShares("made", offset);
+  const shares = useMyShares(only ?? "made", offset);
   const [deleting, setDeleting] = useState<Share[]>([]);
   const [managing, setManaging] = useState<ManagedShare | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
@@ -91,9 +92,23 @@ export function MyShares({ page }: { page: number }) {
     return (
       <Navigate
         replace
-        search={{ page: Math.max(1, Math.ceil(total / SHARES_PAGE_SIZE)) }}
+        search={{
+          only,
+          page: Math.max(1, Math.ceil(total / SHARES_PAGE_SIZE)),
+        }}
         to="/shares"
       />
+    );
+  }
+
+  if (rows.length === 0 && only) {
+    return (
+      <div className="space-y-4">
+        <SharesFilter only={only} />
+        <p className="rounded-lg border bg-card px-6 py-14 text-center text-muted-foreground text-sm">
+          {m.shares_empty_spaces()}
+        </p>
+      </div>
     );
   }
 
@@ -115,6 +130,7 @@ export function MyShares({ page }: { page: number }) {
         selection.selected.length > 0 && "max-md:pb-20"
       )}
     >
+      <SharesFilter only={only} />
       <div className="md:hidden">
         <SelectAllRow deadIds={deadCodes} selection={selection} />
         <SharesList

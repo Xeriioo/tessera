@@ -9,6 +9,9 @@ type Ticket = components["schemas"]["TicketResponse"];
 /** How often a share still being scanned is checked again. Most files take well under a second. */
 const SCANNING_POLL_MS = 3000;
 
+/** How often a share its visitors add to is looked at again, for what the others sent. */
+const ALBUM_POLL_MS = 15_000;
+
 /** How long to wait after a `423` without a usable `Retry-After`. */
 const SCANNING_RETRY_FALLBACK_SECONDS = 3;
 
@@ -58,8 +61,12 @@ export function shareQueryOptions(code: string, password?: string) {
     },
     queryKey: ["share", code, password ?? null],
     // While `scanning: true` the share cannot be retrieved; poll until it is done.
-    refetchInterval: (query) =>
-      query.state.data?.scanning ? SCANNING_POLL_MS : false,
+    refetchInterval: ({ state: { data } }) => {
+      if (data?.scanning) {
+        return SCANNING_POLL_MS;
+      }
+      return data?.contributions ? ALBUM_POLL_MS : false;
+    },
     retry: false,
   });
 }

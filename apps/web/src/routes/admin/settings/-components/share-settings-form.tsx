@@ -46,6 +46,7 @@ const KEYS = {
   inlineThresholdBytes: "share.inline_threshold_bytes",
   maxTextBytes: "share.max_text_bytes",
   retainAfterDeathHours: "share.retain_after_death_hours",
+  spaces: "share.spaces",
   stripMetadata: "share.strip_metadata",
   ticketIdleHours: "share.ticket_idle_hours",
   ticketTtlHours: "share.ticket_ttl_hours",
@@ -97,6 +98,7 @@ function initialValues(settings: Settings): ShareSettingsValues {
       readSetting(settings, KEYS.retainAfterDeathHours),
       DEFAULT_RETAIN_AFTER_DEATH_HOURS
     ),
+    spaces: asBoolean(readSetting(settings, KEYS.spaces), true),
     stripMetadata: asBoolean(readSetting(settings, KEYS.stripMetadata), true),
     ticketIdleHours: asNumber(
       readSetting(settings, KEYS.ticketIdleHours),
@@ -156,6 +158,19 @@ function ShareSettingsFields({
                 field={field}
                 id="share-strip-metadata"
                 label={m.settings_share_form_strip_metadata_label()}
+              />
+            )}
+          />
+
+          <Controller
+            control={form.control}
+            name="spaces"
+            render={({ field }) => (
+              <SwitchField
+                description={m.settings_share_form_spaces_description()}
+                field={field}
+                id="share-spaces"
+                label={m.settings_share_form_spaces_label()}
               />
             )}
           />
