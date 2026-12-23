@@ -27,16 +27,19 @@ export function useAdding(code: string, password?: string) {
   const [failure, setFailure] = useState<{ at: number; reason: string } | null>(
     null
   );
+  const [added, setAdded] = useState(false);
   const landed = useRef(0);
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["share", code] });
 
-  const send = (next: Sending) => {
+  const send = async (next: Sending) => {
+    let whole = false;
     landed.current = 0;
+    setAdded(false);
     setSending(next);
     setFailure(null);
-    start(
+    await start(
       async (onProgress, signal) => {
         try {
           await uploader.addFiles(code, next.files, {
@@ -57,20 +60,24 @@ export function useAdding(code: string, password?: string) {
             await refresh();
           }
         }
+        whole = true;
         return null;
       },
       (reason, at) => setFailure({ at, reason })
     );
+    // More may follow at once, so nothing waits for the word that it is done
+    if (whole) {
+      reset();
+      setAdded(true);
+    }
   };
 
-  const added = status === "done";
   useEffect(() => {
     if (!added) {
       return;
     }
-    const timer = setTimeout(reset, ADDED_MS);
+    const timer = setTimeout(() => setAdded(false), ADDED_MS);
     return () => clearTimeout(timer);
-    // oxlint-disable-next-line react/exhaustive-deps -- `reset` is new on every render and always does the same
   }, [added]);
 
   return {
@@ -83,20 +90,15 @@ export function useAdding(code: string, password?: string) {
     free: status !== "uploading" && !failure,
     progress: failure?.at ?? progress,
     refresh,
-    replace: (file: string, entry: FileEntry) => {
-      reset();
-      send({ files: [entry], replaces: file });
-    },
-    retry: () => {
-      const left = sending.files.slice(landed.current);
-      send({ ...sending, files: left });
-    },
-    send: (files: FileEntry[], name?: string) => {
+    replace: (file: string, entry: FileEntry) =>
+      send({ files: [entry], replaces: file }),
+    retry: () =>
+      send({ ...sending, files: sending.files.slice(landed.current) }),
+    send: (files: FileEntry[], name?: string) =>
       send({
         files,
         senderName: name === undefined ? undefined : rememberName(name),
-      });
-    },
+      }),
     uploading: status === "uploading",
   };
 }

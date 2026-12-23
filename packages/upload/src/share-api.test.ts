@@ -35,7 +35,7 @@ function lastRequest() {
 describe("updateShare", () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn<typeof fetch>(() =>
-      Promise.resolve(new Response(null, { status: 200 }))
+      Promise.resolve(Response.json({}))
     );
   });
 

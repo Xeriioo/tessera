@@ -1,4 +1,4 @@
-import { IconPencil, IconSettings } from "@tabler/icons-react";
+import { IconCheck, IconPencil, IconSettings } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@tessera/ui/components/button";
@@ -38,7 +38,7 @@ export function OwnerBar({
         type="button"
         variant="ghost"
       >
-        <IconPencil />
+        {editing ? <IconCheck /> : <IconPencil />}
         {editing ? m.share_edit_done() : m.share_edit_files()}
       </Button>
       <Button

@@ -30,7 +30,7 @@ export function AddToShare({
     adding.send(files, yours ? undefined : name)
   );
   const held = useFileIntake({
-    enabled: adding.free && !adding.added,
+    enabled: adding.free,
     guarded: adding.uploading,
     onFiles: (files) => adding.send(files, yours ? undefined : name),
   });
@@ -53,7 +53,6 @@ export function AddToShare({
     <>
       {picker.input}
       <PanelButton
-        disabled={adding.added}
         icon={adding.added ? <IconCheck /> : <IconPlus />}
         label={labelOf(adding.added, held !== null)}
         onClick={() => picker.open()}
