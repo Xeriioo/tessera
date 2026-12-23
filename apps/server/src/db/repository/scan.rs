@@ -87,8 +87,9 @@ pub enum Job {
         id: String,
         /// The share it belongs to, which is disabled if it is infected.
         share_id: String,
-        /// Its position in that share, which is how its content is found.
-        position: usize,
+        /// Whether a visitor added it, so it can go without taking the share
+        /// with it.
+        contributed: bool,
     },
     /// A note, which is its share's only content.
     Text {
@@ -161,7 +162,7 @@ impl ScanRepository {
             .map(|file| Job::File {
                 id: file.id,
                 share_id: file.share_id,
-                position: usize::try_from(file.position).unwrap_or(usize::MAX),
+                contributed: file.contributed,
             })
             .chain(texts.into_iter().map(|share_id| Job::Text { share_id }))
             .collect())

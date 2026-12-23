@@ -21,6 +21,7 @@ import {
   updateShare,
 } from "./share-api";
 import type {
+  ShareAccess,
   ShareQuery,
   ShareResponse,
   UploadOptions,
@@ -155,7 +156,9 @@ async function uploadFile(
       await previous;
       const thumbnail = options.signal?.aborted ? null : await make(file);
       if (thumbnail) {
-        await putThumbnail(context, code, position, thumbnail, managementToken);
+        await putThumbnail(context, code, position, thumbnail, {
+          managementToken,
+        });
       }
     })();
   };
@@ -201,6 +204,65 @@ async function uploadFile(
     fileName:
       folderName ?? (sealing ? first.path || first.file.name : result.fileName),
   };
+}
+
+export interface AddFilesOptions extends Omit<
+  UploadOptions,
+  "encryption" | "request"
+> {
+  /** The share's password, for a visitor adding to a share that has one. */
+  password?: string;
+  /** How a visitor calls themselves. Nobody checks it. */
+  senderName?: string;
+  /** Whose place the file takes, by its id. For one file, by the share's owner. */
+  replaces?: string;
+  /** Called as each file lands, so that a retry sends only the others. */
+  onAdded?: (index: number) => void;
+}
+
+/**
+ * Adds files to a share that exists, one after the other. What has arrived
+ * stays when a later one fails: the share was whole before.
+ */
+export async function addFiles(
+  context: Context,
+  code: string,
+  files: FileEntry[],
+  options: AddFilesOptions = {}
+): Promise<void> {
+  const { password, replaces, senderName, thumbnail } = options;
+  const total = files.length;
+  for (const [index, entry] of files.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- in the order they were chosen, one file in memory at a time
+    const file = await cleaned(entry.file, options);
+    // oxlint-disable-next-line no-await-in-loop -- see the line above
+    const share = await uploadOneFile(
+      context,
+      file,
+      {
+        filename: entry.path || entry.file.name,
+        replaces,
+        sender_name: senderName,
+      },
+      {
+        onProgress: (percent) =>
+          options.onProgress?.(((index + percent / 100) / total) * 100),
+        signal: options.signal,
+      },
+      undefined,
+      `/api/v1/shares/${encodeURIComponent(code)}/files`,
+      code,
+      { password }
+    );
+    options.onAdded?.(index);
+    // oxlint-disable-next-line no-await-in-loop -- see the line above
+    const picture = share.added ? await thumbnail?.(file) : null;
+    if (share.added && picture) {
+      // oxlint-disable-next-line no-await-in-loop -- see the line above
+      await putThumbnail(context, code, share.added, picture, { password });
+    }
+  }
+  options.onProgress?.(100);
 }
 
 /** The file as it is to be sent: without its metadata when asked to be. */
@@ -278,7 +340,7 @@ function addFileToShare(
     sealing,
     `/api/v1/shares/${encodeURIComponent(code)}/files`,
     code,
-    managementToken
+    { managementToken }
   );
 }
 
@@ -303,21 +365,14 @@ async function uploadOneFile(
   sealing?: Sealing,
   basePath = "/api/v1/shares",
   existingCode?: string,
-  managementToken?: string
+  access: ShareAccess = {}
 ): Promise<ShareResponse> {
   const maxUploadBytes = await fetchMaxUploadBytes(context, options.signal);
   // Sealed, a file is slightly larger, and that is what the limit counts
   const size = sealing ? sealedSize(file.size) : file.size;
   if (maxUploadBytes === undefined || size <= maxUploadBytes) {
     const body = sealing ? await sealedBlob(sealing.key, file) : file;
-    return createShare(
-      context,
-      body,
-      query,
-      options,
-      basePath,
-      managementToken
-    );
+    return createShare(context, body, query, options, basePath, access);
   }
   // `/uploads` takes no title, so a sealed one would be lost there
   const { sealed_details: _, ...sessionQuery } = query;
@@ -327,7 +382,7 @@ async function uploadOneFile(
     sessionQuery,
     options,
     existingCode,
-    managementToken
+    access
   );
 }
 

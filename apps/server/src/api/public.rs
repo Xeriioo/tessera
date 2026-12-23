@@ -112,12 +112,20 @@ impl FileName {
     }
 }
 
-/// The content a request is about: all of it, or the one file it named.
+/// The content a request is about: all the share offers, or the one file it named.
+///
+/// A position counts among the files on offer, the ones `describe` listed. An id
+/// is looked for among all of them, so asking for a file that is still being
+/// checked says so.
 ///
 /// # Errors
 ///
 /// `404` for a file the share does not have.
-fn narrowed(content: Content, file: Option<&FileName>) -> Result<Content> {
+async fn wanted(state: &AppState, share: &Share, file: Option<&FileName>) -> Result<Content> {
+    let mut content = state.shares.content_of(share).await?;
+    if !matches!(file, Some(FileName::Id(_))) {
+        content = crate::scan::offered(state, share, content);
+    }
     let Some(name) = file else {
         return Ok(content);
     };
@@ -393,7 +401,7 @@ async fn download(
     // stored-XSS hole as `/raw`, from the other direction.
     //
     // Read before `permit`, for the reason `raw` gives.
-    let content = narrowed(state.shares.content_of(&share).await?, query.file.as_ref())?;
+    let content = wanted(&state, &share, query.file.as_ref()).await?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let payload = permit(&state, &share, &visitor, &method).await?;
@@ -474,10 +482,12 @@ async fn file_preview(
     }
 
     // No position means the first file, which is the only one of most shares.
-    let content = narrowed(
-        state.shares.content_of(&share).await?,
+    let content = wanted(
+        &state,
+        &share,
         Some(query.file.as_ref().unwrap_or(&FileName::Position(0))),
-    )?;
+    )
+    .await?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let file = content.single_file().ok_or(Error::NotFound)?;
@@ -665,7 +675,7 @@ async fn segments(
 ) -> Result<axum::Json<SegmentsResponse>> {
     let share = gate::find(&state, &code, &visitor).await?;
     permit(&state, &share, &visitor, &Method::HEAD).await?;
-    let content = narrowed(state.shares.content_of(&share).await?, query.file.as_ref())?;
+    let content = wanted(&state, &share, query.file.as_ref()).await?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let (file, pieces) = direct_file(&state, &share, &content).ok_or(Error::NotFound)?;
@@ -698,7 +708,7 @@ async fn segment(
 ) -> Result<Response> {
     let share = gate::find(&state, &code, &visitor).await?;
     permit(&state, &share, &visitor, &Method::HEAD).await?;
-    let content = narrowed(state.shares.content_of(&share).await?, query.file.as_ref())?;
+    let content = wanted(&state, &share, query.file.as_ref()).await?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let (_, pieces) = direct_file(&state, &share, &content).ok_or(Error::NotFound)?;

@@ -50,6 +50,10 @@ export interface ShareSettings {
   alias?: string | null;
   /** Opens something received through a request link to anybody with its link. */
   publish?: true;
+  /** No end date and no use limit, for a file share of the signed-in account. */
+  space?: boolean;
+  /** Whether whoever can open the share may add files to it. */
+  contributions?: boolean;
 }
 
 export interface UploadOptions {
@@ -93,6 +97,8 @@ export interface ShareQuery {
   /** The request link being answered. */
   request?: string;
   sender_name?: string;
+  /** The file an added one takes the place of, by its id. */
+  replaces?: string;
   /** Which of the things the request expects this file is. */
   item?: string;
   language?: string;
@@ -202,8 +208,10 @@ export async function updateShare(
         ? null
         : settings.expiresInMinutes;
   }
-  if (settings.publish) {
-    body.publish = true;
+  for (const key of ["contributions", "publish", "space"] as const) {
+    if (settings[key] !== undefined) {
+      body[key] = settings[key];
+    }
   }
   if ("maxUses" in settings) {
     body.max_uses = settings.maxUses ?? null;
@@ -239,29 +247,47 @@ export async function updateShare(
 }
 
 /**
- * `PUT /api/v1/shares/{code}/files/{position}/preview`. A share is whole without
+ * `PUT /api/v1/shares/{code}/files/{file}/preview`. A share is whole without
  * it, so nothing here fails the upload it goes with.
  */
 export async function putThumbnail(
   context: Context,
   code: string,
-  position: number,
+  /** Its id, or its position in the share. */
+  file: number | string,
   thumbnail: Blob,
-  managementToken?: string
+  access: ShareAccess
 ): Promise<void> {
-  const headers: Record<string, string> = { "Content-Type": thumbnail.type };
-  if (managementToken) {
-    headers["X-Share-Management-Token"] = managementToken;
-  }
+  const headers = {
+    "Content-Type": thumbnail.type,
+    ...accessHeaders(access),
+  };
   try {
     await request(
       context,
-      `/api/v1/shares/${encodeURIComponent(code)}/files/${position}/preview`,
+      `/api/v1/shares/${encodeURIComponent(code)}/files/${file}/preview`,
       { body: thumbnail, headers, method: "PUT" }
     );
   } catch {
     // Offline for a moment: the tile shows the file itself, or an icon
   }
+}
+
+/** How a caller without a session shows it may add to a share. */
+export interface ShareAccess {
+  managementToken?: string;
+  /** For a visitor adding to a share that lets them. */
+  password?: string;
+}
+
+export function accessHeaders({
+  managementToken,
+  password,
+}: ShareAccess): Record<string, string> {
+  return {
+    ...(managementToken && { "X-Share-Management-Token": managementToken }),
+    ...(password && { "X-Share-Password": passwordHeader(password) }),
+  };
 }
 
 /** The password of a request link, for the call that creates the share. */
@@ -291,15 +317,13 @@ export async function createShare(
   query: ShareQuery,
   options: UploadOptions,
   basePath = "/api/v1/shares",
-  managementToken?: string
+  access: ShareAccess = {}
 ): Promise<ShareResponse> {
-  const headers: Record<string, string> = {
+  const headers = {
     "Content-Type": "application/octet-stream",
+    ...accessHeaders(access),
+    ...answerHeaders(options.request),
   };
-  if (managementToken) {
-    headers["X-Share-Management-Token"] = managementToken;
-  }
-  Object.assign(headers, answerHeaders(options.request));
   const response = await send(context, {
     body,
     headers,

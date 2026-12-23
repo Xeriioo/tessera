@@ -20,7 +20,10 @@ use axum::{
     body::{Body, to_bytes},
     http::{HeaderMap, Method, Request, StatusCode},
 };
-use common::{Auth, TestApp, body_json, expect_status};
+use common::{
+    Auth, TestApp, body_json, expect_status,
+    sharing::{answer, answer_json, call, register, text},
+};
 use http_body_util::BodyExt as _;
 use tessera_server::{
     db::repository::{
@@ -825,4 +828,82 @@ async fn with_no_scanner_there_is_nothing_to_report() {
         serde_json::Value::Null,
         "{status}"
     );
+}
+
+/// A share visitors add to, holding a clean `one.txt`: its code and its owner.
+async fn album(app: &TestApp) -> (String, String) {
+    let owner = register(app, "owner").await;
+    let cookie = [("cookie", owner.as_str())];
+    let uri = "/api/v1/shares?filename=one.txt";
+    let made = answer(app, Method::POST, uri, &cookie, "one", StatusCode::CREATED).await;
+    let code = text(&made, "code");
+    answer_json(
+        app,
+        Method::PATCH,
+        &format!("/api/v1/shares/{code}"),
+        &cookie,
+        &serde_json::json!({ "contributions": true }),
+        StatusCode::OK,
+    )
+    .await;
+    run_once(&app.state).await;
+    (code, owner)
+}
+
+/// The names a visitor sees in it.
+async fn on_offer(app: &TestApp, code: &str) -> Vec<String> {
+    let uri = format!("/api/v1/shares/{code}");
+    let share = answer(app, Method::GET, &uri, &[], "", StatusCode::OK).await;
+    assert_eq!(share["scanning"], false);
+    share["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .map(|file| text(file, "filename"))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_file_added_to_an_album_waits_without_closing_it() {
+    let app = scanning_with(clamd(usize::MAX).await).await;
+    let (code, _) = album(&app).await;
+    let uri = format!("/api/v1/shares/{code}/files?filename=two.txt");
+    let added = answer(&app, Method::POST, &uri, &[], "two", StatusCode::CREATED).await;
+
+    assert_eq!(on_offer(&app, &code).await, ["one.txt"]);
+    let all = expect_status(download(&app, &code).await, StatusCode::OK).await;
+    let bytes = to_bytes(all.into_body(), usize::MAX).await.expect("body");
+    assert_eq!(&bytes[..], b"one");
+    let by_id = format!("/s/{code}/download?file={}", text(&added, "added"));
+    expect_status(app.get(&by_id).await, StatusCode::LOCKED).await;
+
+    run_once(&app.state).await;
+    assert_eq!(on_offer(&app, &code).await, ["one.txt", "two.txt"]);
+    expect_status(app.get(&by_id).await, StatusCode::OK).await;
+}
+
+/// Or any visitor could close somebody else's album.
+#[tokio::test]
+async fn a_threat_a_visitor_added_is_removed_and_the_album_stays() {
+    let app = scanning_with(clamd(usize::MAX).await).await;
+    let (code, owner) = album(&app).await;
+    let uri = format!("/api/v1/shares/{code}/files?filename=eicar.com");
+    let sent = call(&app, Method::POST, &uri, &[], EICAR).await;
+    expect_status(sent, StatusCode::CREATED).await;
+    // One that is removed from the middle leaves a gap in the positions, which
+    // must not stop the scanner from finding the file after it.
+    let uri = format!("/api/v1/shares/{code}/files?filename=three.txt");
+    answer(&app, Method::POST, &uri, &[], "three", StatusCode::CREATED).await;
+    run_once(&app.state).await;
+    assert_eq!(on_offer(&app, &code).await, ["one.txt", "three.txt"]);
+
+    let uri = format!("/api/v1/shares/{code}/files?filename=four.txt");
+    answer(&app, Method::POST, &uri, &[], "four", StatusCode::CREATED).await;
+    run_once(&app.state).await;
+    let cookie = [("cookie", owner.as_str())];
+    let uri = format!("/api/v1/shares/{code}/manage");
+    let managed = answer(&app, Method::GET, &uri, &cookie, "", StatusCode::OK).await;
+    assert_eq!(managed["scan_state"], "clean");
+    assert_eq!(managed["files"].as_array().map(Vec::len), Some(3));
+    assert_eq!(managed["disabled"], false);
 }

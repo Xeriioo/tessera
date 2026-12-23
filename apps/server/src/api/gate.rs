@@ -197,7 +197,7 @@ impl Visitor {
 
     /// Whether this is the account the share belongs to, signed in, or a token
     /// of theirs that may read shares.
-    async fn owns(&self, state: &AppState, share: &Share) -> Result<bool> {
+    pub(crate) async fn owns(&self, state: &AppState, share: &Share) -> Result<bool> {
         let Some(owner) = share.user_id else {
             return Ok(false);
         };

@@ -3150,7 +3150,7 @@ pub(crate) async fn added_to(
 ///
 /// A failure is logged and not returned: the file has left the share, which is
 /// what was asked, and the sweep deletes objects no row names.
-async fn drop_freed(state: &AppState, objects: Vec<(String, String)>) {
+pub(crate) async fn drop_freed(state: &AppState, objects: Vec<(String, String)>) {
     if let Err(error) = remove_each(state, objects).await {
         tracing::warn!(%error, "the bytes of a removed file are still there; the sweep will take them");
     }
@@ -3569,6 +3569,9 @@ pub struct PublicShareResponse {
     /// Whether whoever is reading this may add files to it. See
     /// `POST /shares/{code}/files`.
     pub contributions: bool,
+    /// Whether it belongs to the account asking, which may then replace and
+    /// remove its files too.
+    pub yours: bool,
     /// Every file this share holds. Empty for text and for a locked share.
     pub files: Vec<SharedFile>,
     /// Syntax-highlighting hint.
@@ -3605,6 +3608,7 @@ impl PublicShareResponse {
             sealed_details: None,
             space: false,
             contributions: false,
+            yours: false,
             files: Vec::new(),
             language: None,
             size_bytes: None,
@@ -3615,7 +3619,7 @@ impl PublicShareResponse {
         }
     }
 
-    fn unlocked(share: &Share, content: &Content) -> Self {
+    fn unlocked(share: &Share, content: &Content, yours: bool) -> Self {
         Self {
             has_password: share.needs_password(),
             unlocked: true,
@@ -3624,6 +3628,7 @@ impl PublicShareResponse {
             sealed_details: share.sealed_details.clone(),
             space: share.space,
             contributions: share.contributions,
+            yours,
             files: SharedFile::list(content),
             language: match content {
                 Content::Text(text) => text.language.clone(),
@@ -3686,10 +3691,12 @@ pub async fn describe(
     visitor: Visitor,
 ) -> Result<Json<PublicShareResponse>> {
     let share = gate::open(&state, &code, &visitor).await?;
+    let yours = visitor.owns(&state, &share).await?;
 
     if !share.needs_password() {
         let content = state.shares.content_of(&share).await?;
-        return Ok(Json(PublicShareResponse::unlocked(&share, &content)));
+        let content = crate::scan::offered(&state, &share, content);
+        return Ok(Json(PublicShareResponse::unlocked(&share, &content, yours)));
     }
     // A locked share still answers, so the page can render a password prompt
     // instead of a dead end. It answers only "this exists and wants one".
@@ -3700,7 +3707,8 @@ pub async fn describe(
     // Read only once the password is right, so a wrong guess costs a gate check
     // and nothing more.
     let content = state.shares.content_of(&share).await?;
-    Ok(Json(PublicShareResponse::unlocked(&share, &content)))
+    let content = crate::scan::offered(&state, &share, content);
+    Ok(Json(PublicShareResponse::unlocked(&share, &content, yours)))
 }
 
 /// Spends one retrieval and returns a ticket for the transfer.
@@ -3746,6 +3754,7 @@ pub async fn unlock(
     // And the scan: a ticket for content that cannot be served yet would use up
     // a one-time share for nothing.
     let content = state.shares.content_of(&share).await?;
+    let content = crate::scan::offered(&state, &share, content);
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
 

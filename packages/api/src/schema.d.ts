@@ -4798,6 +4798,11 @@ export interface components {
              * @description How many retrievals remain, or `null` for unlimited.
              */
             uses_remaining?: number | null;
+            /**
+             * @description Whether it belongs to the account asking, which may then replace and
+             *     remove its files too.
+             */
+            yours: boolean;
         };
         /** @description Body of `POST /recipients/{token}/events`. */
         RecipientEventRequest: {

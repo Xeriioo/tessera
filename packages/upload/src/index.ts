@@ -16,8 +16,8 @@ import type {
   UploadOptions,
   UploadResultData,
 } from "./share-api";
-import { upload } from "./upload";
-import type { UploadPayload } from "./upload";
+import { addFiles, upload } from "./upload";
+import type { AddFilesOptions, FileEntry, UploadPayload } from "./upload";
 
 export { apiError } from "./context";
 export type { ErrorBody, UploaderConfig } from "./context";
@@ -30,6 +30,7 @@ export type {
   UploadResultData,
 } from "./share-api";
 export type {
+  AddFilesOptions,
   FileEntry,
   FileUploadPayload,
   LinkUploadPayload,
@@ -51,6 +52,12 @@ export interface Uploader {
     payload: UploadPayload,
     options?: UploadOptions
   ) => Promise<UploadResultData>;
+  /** Adds files to a file share. See `addFiles` in `upload.ts`. */
+  addFiles: (
+    code: string,
+    files: FileEntry[],
+    options?: AddFilesOptions
+  ) => Promise<void>;
   /** Changes a share after it exists. See `updateShare` in `share-api.ts`. */
   updateShare: (
     code: string,
@@ -65,6 +72,7 @@ export interface Uploader {
 export function createUploader(config: UploaderConfig): Uploader {
   const context = toContext(config);
   return {
+    addFiles: (code, files, options) => addFiles(context, code, files, options),
     baseUrl: context.baseUrl,
     deleteShare: (code, managementToken) =>
       deleteShare(context, code, managementToken),

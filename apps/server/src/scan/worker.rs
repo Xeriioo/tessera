@@ -22,7 +22,7 @@ use super::{Change, Unreachable, Verdict};
 use crate::{
     db::repository::{
         scan::{Job, Scan, Skip},
-        share::Content,
+        share::{Content, RemovedFile},
     },
     state::AppState,
 };
@@ -179,6 +179,12 @@ async fn settle(state: &AppState, job: &Job, verdict: Verdict) {
     let scan = match verdict {
         Verdict::Clean => Scan::Clean,
         Verdict::TooLarge => Scan::Skipped(Skip::TooLarge),
+        Verdict::Infected(_) if took_out(state, job).await => {
+            state
+                .scan_changes
+                .publish(Change::Share(job.share_id().to_owned()));
+            return;
+        }
         Verdict::Infected(threat) => {
             tracing::warn!(share = job.share_id(), %threat, "the scanner found a threat; the share is switched off");
             if let Err(error) = state
@@ -192,6 +198,42 @@ async fn settle(state: &AppState, job: &Job, verdict: Verdict) {
         }
     };
     record(state, job, &scan).await;
+}
+
+/// Takes an infected file a visitor added out of its share, and says whether it
+/// did.
+///
+/// Switching the share off, as for its owner's own file, would let any visitor
+/// close somebody else's album. The only file of a share stays, and the share is
+/// switched off as usual.
+async fn took_out(state: &AppState, job: &Job) -> bool {
+    let Job::File {
+        id,
+        share_id,
+        contributed: true,
+    } = job
+    else {
+        return false;
+    };
+    let Ok(share) = tessera_core::ShareId::parse(share_id) else {
+        return false;
+    };
+    match state.shares.remove_file(share, id).await {
+        Ok(RemovedFile::Freed(objects)) => {
+            tracing::warn!(
+                share = share_id,
+                "the scanner found a threat in a file a visitor added; the file is removed"
+            );
+            crate::api::shares::drop_freed(state, objects).await;
+            true
+        }
+        Ok(RemovedFile::Missing) => true,
+        Ok(RemovedFile::Last) => false,
+        Err(error) => {
+            tracing::error!(%error, share = share_id, "could not remove an infected file");
+            false
+        }
+    }
 }
 
 async fn record(state: &AppState, job: &Job, scan: &Scan) {
@@ -230,7 +272,7 @@ async fn check(state: &AppState, job: &Job) -> Result<Verdict, Unreachable> {
                 tokio_stream::once(Ok::<_, std::convert::Infallible>(Bytes::from(text.content)));
             super::scan(&config, body, length).await
         }
-        Job::File { position, .. } => {
+        Job::File { id, .. } => {
             let content = state
                 .shares
                 .content_of(&share)
@@ -240,7 +282,8 @@ async fn check(state: &AppState, job: &Job) -> Result<Verdict, Unreachable> {
                 return Err(Unreachable::Store("the file is gone".to_owned()));
             };
             let file = files
-                .get(*position)
+                .iter()
+                .find(|file| file.id == *id)
                 .ok_or_else(|| Unreachable::Store("the file is gone".to_owned()))?;
             let body = crate::api::public::stream_one(state, file, None)
                 .await

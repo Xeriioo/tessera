@@ -2875,6 +2875,10 @@
               "integer",
               "null"
             ]
+          },
+          "yours": {
+            "description": "Whether it belongs to the account asking, which may then replace and\nremove its files too.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2884,6 +2888,7 @@
           "unlocked",
           "space",
           "contributions",
+          "yours",
           "files",
           "scanning"
         ],

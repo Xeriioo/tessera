@@ -25,7 +25,7 @@ use crate::{
     config::ScanConfig,
     db::repository::{
         scan::{Scan, Skip},
-        share::Content,
+        share::{Content, FilePart, Share},
     },
     error::{Error, Result},
     state::AppState,
@@ -109,6 +109,27 @@ pub fn release(state: &AppState, content: &Content) -> Result<()> {
         });
     }
     Ok(())
+}
+
+/// What a share offers its visitors while some of it waits for a verdict.
+///
+/// One that files are added to over time leaves out the ones still held, so that
+/// each new file does not close the whole share to everybody. While all of it is
+/// held, and for any other share, this is `content` as it stands, which
+/// [`release`] then refuses.
+#[must_use]
+pub fn offered(state: &AppState, share: &Share, content: Content) -> Content {
+    let grows = share.space || share.contributions;
+    match content {
+        Content::Files(files) if grows && state.config().scan.is_enabled() => {
+            let held = |file: &FilePart| file.scan.as_ref().is_some_and(Scan::holds);
+            if files.iter().all(held) {
+                return Content::Files(files);
+            }
+            Content::Files(files.into_iter().filter(|file| !held(file)).collect())
+        }
+        other => other,
+    }
 }
 
 /// Sends `body`, `length` bytes long, to the scanner `config` names.

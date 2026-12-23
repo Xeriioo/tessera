@@ -618,6 +618,7 @@ pub mod testing {
 pub async fn lookup(state: &AppState, code: &str) -> Option<(Share, Content)> {
     let share = crate::api::gate::glance(state, code).await?;
     let content = state.shares.content_of(&share).await.ok()?;
+    let content = crate::scan::offered(state, &share, content);
     Some((share, content))
 }
 

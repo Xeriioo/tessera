@@ -363,6 +363,7 @@ async fn visitors_add_to_an_album_and_nothing_more() {
     )
     .await;
     assert_eq!(described["contributions"], true);
+    assert_eq!(described["yours"], false);
     assert_eq!(names(&described), ["one.txt", "lake.jpg"]);
 }
 

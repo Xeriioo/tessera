@@ -2,8 +2,13 @@ import type { components } from "@tessera/api/schema";
 
 import { accepted, apiError, request, send } from "./context";
 import type { Context, ErrorBody } from "./context";
-import { answerHeaders } from "./share-api";
-import type { ShareQuery, ShareResponse, UploadOptions } from "./share-api";
+import { accessHeaders, answerHeaders } from "./share-api";
+import type {
+  ShareAccess,
+  ShareQuery,
+  ShareResponse,
+  UploadOptions,
+} from "./share-api";
 
 export type UploadSessionResponse = components["schemas"]["UploadResponse"];
 type PartUrlResponse = components["schemas"]["PartUrlResponse"];
@@ -125,21 +130,21 @@ export async function uploadResumable(
   query: ShareQuery,
   options: UploadOptions,
   existingCode?: string,
-  managementToken?: string
+  access: ShareAccess = {}
 ): Promise<ShareResponse> {
   const session = await createUploadSession(
     context,
     file,
     query,
     existingCode,
-    managementToken,
+    access,
     options
   );
   return runResumableUpload(
     file,
     session,
     options,
-    managementToken,
+    access.managementToken,
     resumableIo(context)
   );
 }
@@ -206,7 +211,7 @@ async function createUploadSession(
   file: Blob | UploadSource,
   query: ShareQuery,
   existingCode: string | undefined,
-  managementToken: string | undefined,
+  access: ShareAccess,
   options: UploadOptions
 ): Promise<UploadSessionResponse> {
   const params = new URLSearchParams();
@@ -220,6 +225,7 @@ async function createUploadSession(
     "request",
     "sender_name",
     "item",
+    "replaces",
   ] as const) {
     const value = query[key];
     if (value !== undefined) {
@@ -231,13 +237,11 @@ async function createUploadSession(
   }
   const search = params.toString();
 
-  const headers: Record<string, string> = {
+  const headers = {
     "Upload-Length": String(file.size),
+    ...accessHeaders(access),
+    ...answerHeaders(options.request),
   };
-  if (managementToken) {
-    headers["X-Share-Management-Token"] = managementToken;
-  }
-  Object.assign(headers, answerHeaders(options.request));
 
   const response = await accepted(
     await request(context, `/api/v1/uploads${search ? `?${search}` : ""}`, {
