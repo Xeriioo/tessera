@@ -343,9 +343,11 @@ mod tests {
         let mut files = share("A");
         files.files = vec![
             OwnFile {
+                id: None,
                 filename: Some("report.pdf".to_owned()),
             },
             OwnFile {
+                id: None,
                 filename: Some("notes.txt".to_owned()),
             },
         ];
@@ -354,6 +356,7 @@ mod tests {
         let mut folder = share("C");
         folder.files = ["photos/a.jpg", "photos/2024/b.jpg"]
             .map(|name| OwnFile {
+                id: None,
                 filename: Some(name.to_owned()),
             })
             .to_vec();

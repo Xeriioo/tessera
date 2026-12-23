@@ -61,6 +61,7 @@ struct HandOn {
     mail: Vec<String>,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "one per flag of the command")]
 #[derive(Debug, Args)]
 struct SendArgs {
     /// The files to put in one share; a directory sends every file under
@@ -116,6 +117,13 @@ struct SendArgs {
     /// How many times it may be retrieved.
     #[arg(long, value_name = "N")]
     max_uses: Option<u32>,
+    /// Keep it as a space: no end date, and one link behind which `tess add`
+    /// adds and replaces files. Needs an account.
+    #[arg(long, conflicts_with_all = ["to", "expires", "max_uses"])]
+    space: bool,
+    /// Let whoever has the link add files too. Needs an account.
+    #[arg(long, conflicts_with_all = ["to", "encrypt"])]
+    album: bool,
     #[command(flatten)]
     hand_on: HandOn,
     /// Send photos with their metadata, where they were taken among it.
@@ -125,6 +133,7 @@ struct SendArgs {
     keep_metadata: bool,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "one per flag of the command")]
 #[derive(Debug, Args)]
 struct EditArgs {
     /// The code, or the whole link.
@@ -158,6 +167,36 @@ struct EditArgs {
     /// Let anyone with the link open what a request link received.
     #[arg(long)]
     publish: bool,
+    /// Keep it as a space: no end date, and files changed behind its link.
+    #[arg(long, conflicts_with_all = ["expires", "max_uses"])]
+    space: bool,
+    /// Give a space an end date again, the instance's own unless --expires
+    /// says another.
+    #[arg(long, conflicts_with = "space")]
+    no_space: bool,
+    /// Let whoever has the link add files.
+    #[arg(long)]
+    album: bool,
+    /// Stop taking files from others. Theirs stay.
+    #[arg(long, conflicts_with = "album")]
+    no_album: bool,
+}
+
+#[derive(Debug, Args)]
+struct AddArgs {
+    /// The share, by its code or its link.
+    share: String,
+    /// The files to add; a directory adds every file under it.
+    #[arg(required = true)]
+    paths: Vec<PathBuf>,
+    #[command(flatten)]
+    instance: Instance,
+    /// Put a file in the place of the one with the same name.
+    #[arg(long)]
+    replace: bool,
+    /// Send photos with their metadata, as in `tess send`.
+    #[arg(long)]
+    keep_metadata: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -234,6 +273,8 @@ enum Command {
         #[command(flatten)]
         instance: Instance,
     },
+    /// Add files to one of your own shares, behind the link it already has.
+    Add(AddArgs),
     /// Change one of your own shares, by its code or its link.
     Edit(Box<EditArgs>),
     /// Delete one of your own shares, by its code or its link.
@@ -320,6 +361,7 @@ async fn run(command: Command) -> Result<()> {
             output,
         } => fetch(&link, server, &output).await,
         Command::Ls { instance } => list(instance).await,
+        Command::Add(args) => add(args).await,
         Command::Edit(args) => edit(*args).await,
         Command::Rm { share, instance } => remove(&share, instance).await,
         Command::Request(command) => request(command).await,
@@ -436,6 +478,8 @@ async fn send_content(mut args: SendArgs) -> Result<()> {
         alias: args.name,
         expires: args.expires,
         max_uses: args.max_uses,
+        space: args.space,
+        album: args.album,
         to: None,
         resume: Some(tessera_cli::resume::default_dir()?),
         leave_out: Vec::new(),
@@ -460,7 +504,11 @@ async fn send_content(mut args: SendArgs) -> Result<()> {
         options.to = Some(to);
         (client, Some(asked.requester.unwrap_or_default()))
     } else {
-        let client = sending_client(args.instance)?;
+        let client = if args.space || args.album {
+            signed_in_client(args.instance)?
+        } else {
+            sending_client(args.instance)?
+        };
         can_mail(&client, &args.hand_on.mail).await?;
         (client, None)
     };
@@ -536,6 +584,38 @@ async fn answering(link: &str, server: Option<Url>) -> Result<(Client, Asked, Re
     Ok((client, asked, to))
 }
 
+/// Adds files to one of the account's shares.
+async fn add(args: AddArgs) -> Result<()> {
+    let (client, target) = own(&args.share, args.instance)?;
+    let keep =
+        args.keep_metadata || keeps_metadata(&client, &Content::Files(args.paths.clone())).await;
+    let done = send::add(
+        &client,
+        &target.code,
+        &args.paths,
+        args.replace,
+        keep,
+        &mut progress,
+    )
+    .await?;
+    clear_progress();
+    if done.skipped_empty > 0 {
+        anstream::eprintln!("{DIM}Left out {} empty file(s).{DIM:#}", done.skipped_empty);
+    }
+    let said = match (done.added, done.replaced) {
+        (added, 0) => format!("Added {added}"),
+        (0, replaced) => format!("Replaced {replaced}"),
+        (added, replaced) => format!("Added {added}, replaced {replaced}"),
+    };
+    anstream::eprintln!("{OK}✓{OK:#} {said} in {STRONG}{}{STRONG:#}", target.code);
+    writeln!(
+        std::io::stdout(),
+        "{}",
+        link::to_share(client.server(), &target.code, None)
+    )?;
+    Ok(())
+}
+
 /// Changes one of the account's shares.
 async fn edit(args: EditArgs) -> Result<()> {
     let (client, target) = own(&args.share, args.instance)?;
@@ -559,6 +639,14 @@ async fn edit(args: EditArgs) -> Result<()> {
     }
     if args.publish {
         changes = changes.set("publish", Some(true));
+    }
+    for (field, on, off) in [
+        ("space", args.space, args.no_space),
+        ("contributions", args.album, args.no_album),
+    ] {
+        if on || off {
+            changes = changes.set(field, Some(on));
+        }
     }
     if args.password {
         changes = changes.password(Some(new_password()?));

@@ -69,6 +69,10 @@ pub struct Recipient {
 }
 
 /// How the share should be made.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one per flag of the command, and any of them goes with any other"
+)]
 #[derive(Debug, Default)]
 pub struct Options {
     /// Seal the content before it leaves this machine.
@@ -85,6 +89,10 @@ pub struct Options {
     pub expires: Option<Expiry>,
     /// How many times it may be retrieved.
     pub max_uses: Option<u32>,
+    /// Keep it: no end date, and files added and replaced behind its link.
+    pub space: bool,
+    /// Let whoever has the link add files.
+    pub album: bool,
     /// Who asked for it. What they receive is theirs, so none of the settings
     /// above go with it.
     pub to: Option<Recipient>,
@@ -139,6 +147,17 @@ impl Options {
             return refuse(
                 "a message is kept where the instance can read it, so it cannot go with an \
                  encrypted share",
+            );
+        }
+        if (self.space || self.album) && !matches!(content, Content::Files(_)) {
+            return refuse("only a share of files can be kept as a space or opened to others");
+        }
+        if self.space && (self.expires.is_some() || self.max_uses.is_some()) {
+            return refuse("a space has no end date and no limit; leave them out");
+        }
+        if self.album && self.encrypt {
+            return refuse(
+                "others cannot add files to an encrypted share: they would need to seal them",
             );
         }
         if self.alias.is_some() && self.password.is_none() {
@@ -411,6 +430,12 @@ fn settings(sealing: &Sealing, options: &Options, language: Option<String>) -> R
     if let Some(uses) = options.max_uses {
         changes = changes.set("max_uses", Some(uses));
     }
+    if options.space {
+        changes = changes.set("space", Some(true));
+    }
+    if options.album {
+        changes = changes.set("contributions", Some(true));
+    }
     Ok(changes)
 }
 
@@ -612,7 +637,8 @@ async fn send_files(
         // needs small pictures.
         if !options.skip_previews && sealing.key().is_none() && entries.len() > 1 {
             let management = management(client, share, options.to.is_some());
-            send_thumbnail(client, &share.code, index, management, &entry.path).await;
+            let position = index.to_string();
+            send_thumbnail(client, &share.code, &position, management, &entry.path).await;
         }
         state.done = index + 1;
         state.current = None;
@@ -626,6 +652,97 @@ async fn send_files(
     Ok((share, sealing, job))
 }
 
+/// What [`add`] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Added {
+    /// How many files are new.
+    pub added: usize,
+    /// How many took the place of one with the same name.
+    pub replaced: usize,
+    /// Empty files found inside a directory and left out.
+    pub skipped_empty: usize,
+}
+
+/// Adds the files `paths` names to one of the account's shares, behind the link
+/// it already has. With `replace`, a file takes the place of the one in the
+/// share with the same name.
+///
+/// # Errors
+///
+/// When the share is not one that takes them, a file cannot be read, or the
+/// server refuses.
+pub async fn add(
+    client: &Client,
+    code: &str,
+    paths: &[PathBuf],
+    replace: bool,
+    keep_metadata: bool,
+    progress: Progress<'_>,
+) -> Result<Added> {
+    let share = client.own_share(code).await?;
+    if share.encryption.is_some() {
+        return Err(Error::Usage(
+            "this share is encrypted, and its files were sealed together; send a new one"
+                .to_owned(),
+        ));
+    }
+    let (entries, skipped_empty) = expand(paths, &[], true)?;
+    let mut done = Added {
+        skipped_empty,
+        ..Added::default()
+    };
+    for entry in &entries {
+        let fingerprint = fingerprints(std::slice::from_ref(&entry.path))?.remove(0);
+        if fingerprint.len == 0 {
+            return Err(Error::Usage(format!(
+                "`{}` is empty; there is nothing to send",
+                entry.name
+            )));
+        }
+        let source = if keep_metadata {
+            Source::File
+        } else {
+            cleaned(entry, &fingerprint)?
+        };
+        let length = source.len().unwrap_or(fingerprint.len);
+        let old = share
+            .files
+            .iter()
+            .find(|file| replace && file.filename.as_ref() == Some(&entry.name))
+            .and_then(|file| file.id.clone());
+        let mut query = vec![("code", code.to_owned()), ("filename", entry.name.clone())];
+        if let Some(old) = &old {
+            query.push(("replaces", old.clone()));
+        }
+        let current = Current {
+            upload: client.open_upload(&query, length, None, None).await?,
+            nonce: names::random()?,
+        };
+        let sent = send_parts(
+            client,
+            &Sealing::Plain,
+            &entry.path,
+            &source,
+            &fingerprint,
+            &entry.name,
+            length,
+            &current,
+            0,
+            progress,
+        )
+        .await?;
+        if let Some(file) = &sent.added {
+            send_thumbnail(client, code, file, None, &entry.path).await;
+        }
+        if old.is_some() {
+            done.replaced += 1;
+        } else {
+            done.added += 1;
+        }
+    }
+    Ok(done)
+}
+
 /// What to show for the right to add to `share`. Signed in, the account already
 /// says whose it is, unless it went to a request and is someone else's.
 fn management<'a>(client: &Client, share: &'a Share, deposit: bool) -> Option<&'a str> {
@@ -635,12 +752,12 @@ fn management<'a>(client: &Client, share: &'a Share, deposit: bool) -> Option<&'
         .filter(|_| deposit || !client.signed_in())
 }
 
-/// Gives the file at `position` a small picture to show, when it is one. The
+/// Gives `file`, an id or a position, a small picture to show, when it is one. The
 /// share is whole without it, so nothing here stops the send.
 async fn send_thumbnail(
     client: &Client,
     code: &str,
-    position: usize,
+    file: &str,
     management: Option<&str>,
     path: &Path,
 ) {
@@ -652,7 +769,7 @@ async fn send_thumbnail(
     let made = tokio::task::spawn_blocking(move || picture::thumbnail(&path)).await;
     if let Ok(Some(thumbnail)) = made {
         client
-            .put_preview(code, position, management, thumbnail)
+            .put_preview(code, file, management, thumbnail)
             .await
             .ok();
     }

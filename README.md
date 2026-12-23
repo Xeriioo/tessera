@@ -74,6 +74,8 @@ echo "hello" | tess send -
 git diff | tess send -            # recognised as a diff
 tess send main.rs --language rust # as a snippet rather than a file
 tess get P8D72PSF                 # a snippet is coloured on a terminal, untouched in a pipe
+tess send photos/ --album         # others can add theirs
+tess add P8D72PSF report.pdf --replace
 tess ls
 tess rm P8D72PSF
 ```

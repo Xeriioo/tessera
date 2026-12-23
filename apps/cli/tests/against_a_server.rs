@@ -1043,3 +1043,71 @@ async fn a_photo_goes_without_its_location_unless_kept() {
         );
     }
 }
+
+#[tokio::test]
+async fn files_are_added_and_replaced_behind_the_same_link() {
+    let server = server().await;
+    let client = alice(&server).await;
+    let local = tempfile::tempdir().unwrap();
+    let plan = write(local.path(), "plan.txt", b"first");
+    let options = Options {
+        space: true,
+        album: true,
+        ..Options::default()
+    };
+    let sent = send::send(
+        &client,
+        Content::Files(vec![plan.clone()]),
+        options,
+        &mut |_, _, _| {},
+    )
+    .await
+    .expect("send");
+    let kept = client.own_share(&sent.code).await.expect("the share");
+    assert_eq!(kept.expires_at, None);
+
+    write(local.path(), "plan.txt", b"second");
+    let photo = picture(local.path(), "lake.png");
+    let done = send::add(
+        &client,
+        &sent.code,
+        &[plan.clone(), photo],
+        true,
+        false,
+        &mut |_, _, _| {},
+    )
+    .await
+    .expect("add");
+    assert_eq!((done.added, done.replaced), (1, 1));
+    // Without asking for it, the same name is another file.
+    let done = send::add(
+        &client,
+        &sent.code,
+        std::slice::from_ref(&plan),
+        false,
+        false,
+        &mut |_, _, _| {},
+    )
+    .await
+    .expect("add");
+    assert_eq!((done.added, done.replaced), (1, 0));
+
+    let names: Vec<_> = client
+        .own_share(&sent.code)
+        .await
+        .expect("the share")
+        .files
+        .into_iter()
+        .filter_map(|file| file.filename)
+        .collect();
+    assert_eq!(names, ["plan.txt", "lake.png", "plan.txt"]);
+    let first = reqwest::get(
+        server
+            .url
+            .join(&format!("/s/{}/download?file=0", sent.code))
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.bytes().await.unwrap().as_ref(), b"second");
+}

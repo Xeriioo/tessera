@@ -46,6 +46,9 @@ pub struct Share {
     pub code: String,
     /// Shown once, for an anonymous upload: what lets it be changed later.
     pub management_token: Option<String>,
+    /// The file this upload added, on a share that existed.
+    #[serde(default)]
+    pub added: Option<String>,
 }
 
 /// A share as anyone holding its code sees it.
@@ -326,6 +329,9 @@ impl Changes {
 /// One file of an own share.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct OwnFile {
+    /// What it is replaced or removed by. Missing from servers before 2.0.
+    #[serde(default)]
+    pub id: Option<String>,
     /// Its name, unless the share is encrypted.
     pub filename: Option<String>,
 }
@@ -592,7 +598,19 @@ impl Client {
         })
     }
 
-    /// Gives one file of a share, by its place in it, a small picture to show.
+    /// One of the signed-in account's shares.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such share of this account's.
+    pub async fn own_share(&self, code: &str) -> Result<OwnShare> {
+        let url = self.url(&format!("/api/v1/shares/{code}/manage"))?;
+        let response = self.request(reqwest::Method::GET, url).send().await?;
+        Ok(accepted(response).await?.json().await?)
+    }
+
+    /// Gives one file of a share, by its id or its place in it, a small picture
+    /// to show.
     ///
     /// # Errors
     ///
@@ -600,14 +618,14 @@ impl Client {
     pub async fn put_preview(
         &self,
         code: &str,
-        position: usize,
+        file: &str,
         management: Option<&str>,
         picture: Vec<u8>,
     ) -> Result<()> {
         let mut request = self
             .request(
                 reqwest::Method::PUT,
-                self.url(&format!("/api/v1/shares/{code}/files/{position}/preview"))?,
+                self.url(&format!("/api/v1/shares/{code}/files/{file}/preview"))?,
             )
             .body(picture);
         if let Some(token) = management {
