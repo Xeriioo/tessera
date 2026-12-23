@@ -37,7 +37,7 @@ nucleo-matcher = "0.3.1"
 qrcode = { version = "0.14", default-features = false }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
 # Pictures through kitty, sixel or iTerm2 graphics, where the terminal has one.
-ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"] }
+ratatui-image = { version = "12.0", default-features = false, features = ["crossterm"] }
 # `rustls` for the same reason the server gives: no system OpenSSL to find.
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "stream"] }
 # Guessing a note's language, by the rules the site has in JSON.
