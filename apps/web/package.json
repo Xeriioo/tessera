@@ -34,7 +34,7 @@
     "@codemirror/language": "^6.12.4",
     "@codemirror/legacy-modes": "6.5.4",
     "@hookform/resolvers": "^5.5.7",
-    "@inlang/paraglide-js": "^2.23.2",
+    "@inlang/paraglide-js": "^3.5.1",
     "@number-flow/react": "^0.6.2",
     "@shikijs/engine-javascript": "4.4.3",
     "@shikijs/langs": "4.4.3",
