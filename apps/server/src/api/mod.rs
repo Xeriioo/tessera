@@ -397,6 +397,7 @@ fn share_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(shares::unlock))
         .routes(routes!(shares::record_event))
         .routes(routes!(shares::add_file))
+        .routes(routes!(shares::delete_file))
         .routes(routes!(shares::put_file_preview))
         .routes(routes!(recipients::of_share, recipients::mail_share))
         .routes(routes!(recipients::record_event))

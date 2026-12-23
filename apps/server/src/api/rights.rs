@@ -19,9 +19,10 @@ use tessera_core::{Permission, RetrievalCode};
 use time::{Duration, OffsetDateTime};
 
 use crate::{
+    api::gate::{self, Ticket, Visitor},
     auth::{extract::CurrentUser, secret::Secret},
     db::repository::share::Share,
-    error::{Error, Result},
+    error::{Error, ErrorCode, Result},
     state::AppState,
 };
 
@@ -110,6 +111,56 @@ pub(crate) async fn claimed(
         return Ok((share, Claim::Token));
     }
     Err(Error::NotFound)
+}
+
+/// The most files a share its visitors add to may hold.
+///
+/// The owner's quota bounds the bytes, and an empty file has none.
+const MAX_CONTRIBUTED_TO: u64 = 2000;
+
+/// Who is adding a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Adding {
+    /// Somebody who manages the share.
+    Manager(Claim),
+    /// Anybody who can open it, on a share that lets them.
+    Visitor,
+}
+
+/// The share `code` names, if this caller may add a file to it: because they
+/// manage it, or because it takes files from whoever can open it.
+///
+/// A visitor proves what they would to download it: the password, or the ticket
+/// it was exchanged for.
+///
+/// # Errors
+///
+/// `404` when nothing has that code, and when it takes no files from this
+/// caller. `401` without the password, `409` when it is full.
+pub(crate) async fn adding(
+    state: &AppState,
+    code: &str,
+    current: Option<&CurrentUser>,
+    visitor: &Visitor,
+) -> Result<(Share, Adding)> {
+    match claimed(state, code, Deed::Append, current, visitor.headers()).await {
+        Ok((share, claim)) => return Ok((share, Adding::Manager(claim))),
+        Err(error) if error.code() == ErrorCode::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let share = gate::find(state, code, visitor).await?;
+    if !share.contributions || share.private {
+        return Err(Error::NotFound);
+    }
+    let ticket = gate::holds_ticket(state, &share, visitor).await?;
+    gate::admit(&share, ticket)?;
+    if ticket == Ticket::Absent {
+        gate::unlock(state, &share, visitor).await?;
+    }
+    if state.shares.count_files(share.id).await? >= MAX_CONTRIBUTED_TO {
+        return Err(Error::new(ErrorCode::ShareFull).with_detail("max", MAX_CONTRIBUTED_TO));
+    }
+    Ok((share, Adding::Visitor))
 }
 
 /// Whether the management token of `share` is good for `deed` at `now`.

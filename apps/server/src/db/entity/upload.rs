@@ -52,6 +52,10 @@ pub struct Model {
     pub private: bool,
     /// Which of the request's items the sender said it is.
     pub item: Option<String>,
+    /// Whether a visitor is sending it to a share that lets them.
+    pub contributed: bool,
+    /// The file it takes the place of once it is here.
+    pub replaces: Option<String>,
 }
 
 /// No relations declared: the foreign key is enforced by the database, and

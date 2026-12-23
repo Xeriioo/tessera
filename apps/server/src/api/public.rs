@@ -62,12 +62,12 @@ pub struct RetrievalQuery {
     /// still works.
     #[serde(default)]
     pub format: Format,
-    /// One file of a multi-file share, by zero-based position.
+    /// One file of a multi-file share, by its `id` or its zero-based position.
     ///
     /// Served alone, resumable, without an archive around it. Encrypted shares
     /// must be fetched this way, since no archiver can open an archive of
     /// sealed files.
-    pub file: Option<usize>,
+    pub file: Option<FileName>,
 }
 
 /// Which file of a share a request is about. See [`RetrievalQuery::file`].
@@ -76,22 +76,52 @@ pub struct RetrievalQuery {
 /// ignore the query entirely, and clients that send one must keep working.
 #[derive(Debug, Default, serde::Deserialize)]
 pub struct FileQuery {
-    /// Its position, from zero.
-    pub file: Option<usize>,
+    /// Its `id`, or its position from zero.
+    pub file: Option<FileName>,
+}
+
+/// Which file of a share is meant.
+///
+/// A position is what a person writes in a URL. A page uses the identifier: in
+/// a share whose files come and go, the third one may be another by the time
+/// somebody clicks.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(from = "String")]
+pub enum FileName {
+    /// Its place in the list, from zero.
+    Position(usize),
+    /// Its `id`, as `files` lists it.
+    Id(String),
+}
+
+impl From<String> for FileName {
+    fn from(raw: String) -> Self {
+        // An identifier is 26 characters, longer than any position.
+        raw.parse().map_or(Self::Id(raw), Self::Position)
+    }
+}
+
+impl FileName {
+    /// The file it means, among these.
+    #[must_use]
+    pub fn among<'a>(&self, files: &'a [FilePart]) -> Option<&'a FilePart> {
+        match self {
+            Self::Position(at) => files.get(*at),
+            Self::Id(id) => files.iter().find(|file| file.id == *id),
+        }
+    }
 }
 
 /// The content a request is about: all of it, or the one file it named.
 ///
 /// # Errors
 ///
-/// `404` for a position the share does not have.
-fn narrowed(content: Content, file: Option<usize>) -> Result<Content> {
-    let Some(position) = file else {
+/// `404` for a file the share does not have.
+fn narrowed(content: Content, file: Option<&FileName>) -> Result<Content> {
+    let Some(name) = file else {
         return Ok(content);
     };
-    content
-        .files()
-        .get(position)
+    name.among(content.files())
         .map(|part| Content::Files(vec![part.clone()]))
         .ok_or(Error::NotFound)
 }
@@ -363,7 +393,7 @@ async fn download(
     // stored-XSS hole as `/raw`, from the other direction.
     //
     // Read before `permit`, for the reason `raw` gives.
-    let content = narrowed(state.shares.content_of(&share).await?, query.file)?;
+    let content = narrowed(state.shares.content_of(&share).await?, query.file.as_ref())?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let payload = permit(&state, &share, &visitor, &method).await?;
@@ -446,7 +476,7 @@ async fn file_preview(
     // No position means the first file, which is the only one of most shares.
     let content = narrowed(
         state.shares.content_of(&share).await?,
-        Some(query.file.unwrap_or(0)),
+        Some(query.file.as_ref().unwrap_or(&FileName::Position(0))),
     )?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
@@ -635,7 +665,7 @@ async fn segments(
 ) -> Result<axum::Json<SegmentsResponse>> {
     let share = gate::find(&state, &code, &visitor).await?;
     permit(&state, &share, &visitor, &Method::HEAD).await?;
-    let content = narrowed(state.shares.content_of(&share).await?, query.file)?;
+    let content = narrowed(state.shares.content_of(&share).await?, query.file.as_ref())?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let (file, pieces) = direct_file(&state, &share, &content).ok_or(Error::NotFound)?;
@@ -668,7 +698,7 @@ async fn segment(
 ) -> Result<Response> {
     let share = gate::find(&state, &code, &visitor).await?;
     permit(&state, &share, &visitor, &Method::HEAD).await?;
-    let content = narrowed(state.shares.content_of(&share).await?, query.file)?;
+    let content = narrowed(state.shares.content_of(&share).await?, query.file.as_ref())?;
     crate::scan::release(&state, &content)?;
     crate::upload::blocked::release(&state, &content)?;
     let (_, pieces) = direct_file(&state, &share, &content).ok_or(Error::NotFound)?;
@@ -1119,18 +1149,36 @@ enum Payload {
 
 /// A tag that changes when the content does.
 ///
-/// Derived from the identifier and the size, not the bytes. Hashing the content
-/// would mean reading it to answer a `HEAD`, and a share's bytes never
-/// change once written. Only deletion and re-upload produce different content,
-/// and that produces a different identifier.
+/// Derived from identifiers and the size, not the bytes. Hashing the content
+/// would mean reading it to answer a `HEAD`, and bytes never change once
+/// written: a file that is replaced is another file, with another identifier.
+/// So a download resumed across a change starts over instead of joining halves
+/// of two files.
 ///
 /// `packed` is the container several files leave in. The same files as a ZIP
 /// and as a TAR are different bytes, so they need different tags.
 fn etag_for(share: &Share, content: &Content, packed: Option<Format>) -> String {
     let size = content.size_bytes();
+    let of = match content.files() {
+        [] => share.id.to_string(),
+        [file] => file.id.clone(),
+        files => {
+            use sha2::Digest as _;
+            let mut digest = sha2::Sha256::new();
+            for file in files {
+                digest.update(file.id.as_bytes());
+            }
+            let mut hex = String::with_capacity(32);
+            for byte in digest.finalize().iter().take(16) {
+                use std::fmt::Write as _;
+                let _ = write!(hex, "{byte:02x}");
+            }
+            hex
+        }
+    };
     match packed {
-        Some(format) => format!("\"{}-{size}-{}\"", share.id, format.extension()),
-        None => format!("\"{}-{size}\"", share.id),
+        Some(format) => format!("\"{of}-{size}-{}\"", format.extension()),
+        None => format!("\"{of}-{size}\""),
     }
 }
 
@@ -1704,6 +1752,8 @@ mod tests {
     fn named(filename: Option<&str>) -> Content {
         Content::Files(vec![FilePart {
             item: None,
+            contributor: None,
+            created_at: OffsetDateTime::UNIX_EPOCH,
             id: "file".to_owned(),
             has_preview: false,
             segments: Vec::new(),
@@ -1723,6 +1773,8 @@ mod tests {
         let two = Content::Files(vec![
             FilePart {
                 item: None,
+                contributor: None,
+                created_at: OffsetDateTime::UNIX_EPOCH,
                 id: "file".to_owned(),
                 has_preview: false,
                 segments: Vec::new(),
@@ -1736,6 +1788,8 @@ mod tests {
             },
             FilePart {
                 item: None,
+                contributor: None,
+                created_at: OffsetDateTime::UNIX_EPOCH,
                 id: "file".to_owned(),
                 has_preview: false,
                 segments: Vec::new(),

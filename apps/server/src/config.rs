@@ -1318,6 +1318,15 @@ pub struct ShareConfig {
     /// Longest lifetime a share may be given, in hours. `0` means no ceiling.
     pub max_expiry_hours: u64,
 
+    /// Whether an account may keep a file share with no end date, whatever
+    /// [`max_expiry_hours`](Self::max_expiry_hours) says: a space, whose files
+    /// its owner adds, replaces and removes behind one link.
+    ///
+    /// Its files count against the account's quota like any others, so this is
+    /// not a way around the disk. Turning it off stops new ones and leaves the
+    /// existing ones alone.
+    pub spaces: bool,
+
     /// Whether uploading starts out removing a photo's metadata, its location
     /// above all.
     ///
@@ -2027,6 +2036,7 @@ impl Default for ShareConfig {
             // 30 days, far above the default. This is the longest anyone may
             // *ask* for, not what they get by default.
             max_expiry_hours: 24 * 30,
+            spaces: true,
             strip_metadata: true,
             blocked_extensions: Vec::new(),
             upload_session_ttl_hours: 24,

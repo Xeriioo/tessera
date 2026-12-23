@@ -35,6 +35,10 @@ pub struct Model {
     pub object_key: Option<String>,
     /// Which of a request's items it was sent as. See `m20261223_000001`.
     pub item: Option<String>,
+    /// Whether a visitor added it, on a share that lets them.
+    pub contributed: bool,
+    /// Who that visitor said they were.
+    pub added_by: Option<String>,
     /// When the file was recorded.
     pub created_at: TimeDateTimeWithTimeZone,
 }

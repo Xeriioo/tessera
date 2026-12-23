@@ -45,8 +45,10 @@ use crate::{
         Patch, SHARES_TAG,
         extract::{ApiJson, ApiPath, ApiQuery},
         gate::{self, Visitor},
-        patched, requests,
-        rights::{Claim, Deed, claimed},
+        patched,
+        public::FileName,
+        requests,
+        rights::{Adding, Claim, Deed, adding, claimed},
         sealed,
     },
     audit::{Actor, Event, Request, Target, action},
@@ -59,8 +61,9 @@ use crate::{
         preview::{Stored, Subject},
         quota::Scope,
         share::{
-            Change, Content, Encryption, Listed, NewContent, NewFile, Share, ShareChanges,
-            ShareEvent, ShareKind, StorageLocation, Updated,
+            Appended, Change, Content, Contributor, Encryption, FilePart, Listed, NewContent,
+            NewFile, RemovedFile, Share, ShareChanges, ShareEvent, ShareKind, StorageLocation,
+            Updated,
         },
         upload::{DepositSession, Upload},
         user::User,
@@ -229,8 +232,16 @@ pub struct ShareResponse {
     /// Whether only its owner can open it: a share received through a request
     /// link, until `PATCH /shares/{code}` publishes it. Everyone else gets `404`.
     pub private: bool,
+    /// Whether its owner keeps it with no end date. See `PATCH /shares/{code}`.
+    pub space: bool,
+    /// Whether whoever can open it may add files to it.
+    pub contributions: bool,
     /// Every file this share holds. Empty for text and for a locked share.
     pub files: Vec<SharedFile>,
+    /// The `id` of the file this request added. Only in the answer to one that
+    /// added a file to an existing share.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
     /// Syntax-highlighting hint.
     pub language: Option<String>,
     /// Size of the content in bytes.
@@ -293,6 +304,10 @@ pub struct ShareResponse {
 /// One file in a share, as the API describes it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SharedFile {
+    /// What to call it in `?file=`, to replace it or to remove it. Unlike its
+    /// position, it stays the same when other files come and go.
+    #[schema(example = "01K1ZQK9V8QF5S3T4M2N6P7R8S")]
+    pub id: String,
     /// Its position in the share, from zero.
     ///
     /// Sent explicitly, so a client that sorts or filters the list can still
@@ -312,6 +327,13 @@ pub struct SharedFile {
     /// Which of the things its request expects it was sent as.
     #[schema(example = "Passport")]
     pub item: Option<String>,
+    /// Whether a visitor added it, on a share that lets them.
+    pub contributed: bool,
+    /// What that visitor called themselves. Nobody checked it.
+    #[schema(example = "Camille")]
+    pub added_by: Option<String>,
+    /// When it was added, RFC 3339.
+    pub added_at: String,
 }
 
 impl SharedFile {
@@ -321,12 +343,16 @@ impl SharedFile {
             .iter()
             .enumerate()
             .map(|(position, file)| Self {
+                id: file.id.clone(),
                 position: u32::try_from(position).unwrap_or(u32::MAX),
                 filename: file.filename.clone(),
                 sealed_name: file.sealed_name.clone(),
                 size_bytes: file.size_bytes,
                 has_preview: file.has_preview,
                 item: file.item.clone(),
+                contributed: file.contributor.is_some(),
+                added_by: file.contributor.as_ref().and_then(|who| who.name.clone()),
+                added_at: format_timestamp(file.created_at),
             })
             .collect()
     }
@@ -380,7 +406,10 @@ impl ShareResponse {
                     title: title.clone(),
                 }),
             private: share.private,
+            space: share.space,
+            contributions: share.contributions,
             files: SharedFile::list(content),
+            added: None,
             language: match &content {
                 Content::Text(text) => text.language.clone(),
                 Content::Files(_) | Content::Gone => None,
@@ -408,6 +437,24 @@ impl ShareResponse {
             expires_at: share.expires_at.map(format_timestamp),
             created_at: format_timestamp(share.created_at),
             management_token,
+        }
+    }
+}
+
+impl ShareResponse {
+    /// The same for a visitor who just added a file: without what only its
+    /// owner is told, which is how often it was opened and the name it can be
+    /// guessed by.
+    fn for_a_visitor(self) -> Self {
+        Self {
+            path: format!("/s/{}", self.code),
+            alias: None,
+            scan_detail: None,
+            use_count: 0,
+            view_count: 0,
+            copy_count: 0,
+            last_accessed_at: None,
+            ..self
         }
     }
 }
@@ -611,6 +658,8 @@ async fn receive_deposit(
             content_type: recorded_type(false, sender.visitor.headers()),
             detected_type: None,
             sealed_name: None,
+            contributor: None,
+            replaces: None,
             item: arriving.deposit.item.clone(),
             scan: crate::scan::initial(state, false),
             size_bytes: ingested.size_bytes,
@@ -671,6 +720,8 @@ fn blank_share(id: ShareId, kind: ShareKind, now: OffsetDateTime) -> Share {
         request_id: None,
         sender_name: None,
         private: false,
+        space: false,
+        contributions: false,
         encryption: None,
         sealed_details: None,
         og_config: None,
@@ -792,6 +843,8 @@ pub(crate) async fn create_share(
                     detected_type: None,
                     sealed_name,
                     item: None,
+                    contributor: None,
+                    replaces: None,
                     scan,
                     size_bytes: ingested.size_bytes,
                     storage: ingested.storage,
@@ -997,6 +1050,10 @@ pub struct ListSharesParams {
     /// for everything else. Both when omitted.
     #[serde(default)]
     pub received: Option<bool>,
+    /// `true` for the shares kept with no end date only. Not with the two
+    /// others, since nothing received is one.
+    #[serde(default)]
+    pub space: Option<bool>,
     /// Only what came through the request link with this code.
     #[serde(default)]
     pub request: Option<String>,
@@ -1117,10 +1174,20 @@ pub async fn list(
         limit: params.limit,
         offset: params.offset,
     })?;
+    let spaces = params.space == Some(true);
+    if spaces && (params.request.is_some() || params.received.is_some()) {
+        return Err(Error::new(ErrorCode::ConflictingFields)
+            .with_detail(
+                "fields",
+                serde_json::json!(["space", "received", "request"]),
+            )
+            .with_message("send `space`, or `received` and `request`"));
+    }
     let listed = match (params.request.as_deref(), params.received) {
         (Some(code), _) => Listed::Through(requests::own(&state, &current, code).await?.id),
         (None, Some(true)) => Listed::Received,
         (None, Some(false)) => Listed::Made,
+        (None, None) if spaces => Listed::Spaces,
         (None, None) => Listed::All,
     };
     let shares = state
@@ -1502,7 +1569,12 @@ pub(crate) fn batch_of(values: Vec<String>, field: &str) -> Result<Vec<String>> 
 /// [`Error::Unavailable`] when a backend holding one did not open, or the
 /// store's own error when a delete fails.
 pub(crate) async fn remove_objects(state: &AppState, share: ShareId) -> Result<()> {
-    for (backend, key) in state.shares.objects_of(share).await? {
+    remove_each(state, state.shares.objects_of(share).await?).await
+}
+
+/// Deletes these objects, each from the backend named with it.
+async fn remove_each(state: &AppState, objects: Vec<(String, String)>) -> Result<()> {
+    for (backend, key) in objects {
         let store = state.backend(&backend).ok_or(Error::Unavailable)?;
         match store.delete(&ObjectPath::from(key.as_str())).await {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => {}
@@ -1587,6 +1659,22 @@ pub struct PatchShareRequest {
     /// working. Changes nothing on a share that is already public.
     #[serde(default)]
     pub publish: bool,
+
+    /// `true` keeps the share with no end date and no use limit, whatever the
+    /// instance's longest lifetime: a space, whose files its owner adds,
+    /// replaces and removes behind one link. `false` ends that, and it gets the
+    /// lifetime sent along or the instance's default.
+    ///
+    /// For a file share, by the account it belongs to, where `/capabilities`
+    /// says `spaces`.
+    #[serde(default)]
+    pub space: Option<bool>,
+
+    /// Whether whoever can open the share may add files to it. For a file share
+    /// the server can read, by the account it belongs to: what visitors add
+    /// counts against that account's quota.
+    #[serde(default)]
+    pub contributions: Option<bool>,
 }
 
 /// Changes a share's settings after it exists.
@@ -1638,7 +1726,7 @@ pub async fn patch(
     visitor: Visitor,
     ApiJson(body): ApiJson<PatchShareRequest>,
 ) -> Result<Json<ShareResponse>> {
-    let (share, _) = claimed(
+    let (share, claim) = claimed(
         &state,
         &code,
         Deed::Edit,
@@ -1646,6 +1734,7 @@ pub async fn patch(
         visitor.headers(),
     )
     .await?;
+    may_keep_open(&state, &share, claim, &body)?;
 
     let now = OffsetDateTime::now_utc();
     let changes = changes_of(&state, &share, body, &visitor, now).await?;
@@ -1659,6 +1748,57 @@ pub async fn patch(
     // Read back instead of patching the copy in hand, so the response reports
     // what the database holds.
     Ok(Json(describe_for_owner(&state, share.id).await?))
+}
+
+/// Refuses `space` and `contributions` where they make no sense.
+fn may_keep_open(
+    state: &AppState,
+    share: &Share,
+    claim: Claim,
+    body: &PatchShareRequest,
+) -> Result<()> {
+    let lifetime = body.expires_in_hours.is_some() || body.expires_in_minutes.is_some();
+    let stays = body.space.unwrap_or(share.space);
+    if stays && (lifetime || body.max_uses.is_some()) {
+        return Err(Error::new(ErrorCode::ConflictingFields)
+            .with_detail(
+                "fields",
+                serde_json::json!([
+                    "space",
+                    "expires_in_hours",
+                    "expires_in_minutes",
+                    "max_uses"
+                ]),
+            )
+            .with_message(
+                "a space has no end; send `space: false` to give it a lifetime or a use limit",
+            ));
+    }
+    for (field, asked) in [("space", body.space), ("contributions", body.contributions)] {
+        if asked != Some(true) {
+            continue;
+        }
+        if claim != Claim::Owner {
+            return Err(Error::invalid(field, "needs_account").with_message(format!(
+                "`{field}` is for a share that belongs to an account"
+            )));
+        }
+        if share.kind != ShareKind::File || (share.private && !body.publish) {
+            return Err(
+                Error::invalid(field, "file_share_only").with_message(format!(
+                    "`{field}` is for a file share, and not for one that is still private"
+                )),
+            );
+        }
+    }
+    if body.space == Some(true) && !share.space && !state.config().share.spaces {
+        return Err(Error::new(ErrorCode::SpacesDisabled));
+    }
+    if body.contributions == Some(true) && share.encryption.is_some() {
+        return Err(Error::new(ErrorCode::ShareEncrypted)
+            .with_message("an end-to-end encrypted share takes no files from its visitors"));
+    }
+    Ok(())
 }
 
 /// What a `PATCH` asks for, each value checked against the share it is for.
@@ -1695,13 +1835,22 @@ async fn changes_of(
     // the gate and finds no bytes.
     let reviving = body.expires_in_hours.is_some()
         || body.expires_in_minutes.is_some()
-        || body.max_uses.is_some();
+        || body.max_uses.is_some()
+        || body.space.is_some();
     if reviving && state.shares.content_of(share).await?.is_removed() {
         return Err(Error::new(ErrorCode::ShareContentRemoved));
     }
 
-    let expires_at = expiry_change(state, body.expires_in_hours, body.expires_in_minutes, now)?;
-    let uses_left = uses_change(body.max_uses)?;
+    let mut expires_at = expiry_change(state, body.expires_in_hours, body.expires_in_minutes, now)?;
+    let mut uses_left = uses_change(body.max_uses)?;
+    match body.space {
+        Some(true) => (expires_at, uses_left) = (Change::Set(None), Change::Set(None)),
+        // It had no end, which on most instances nothing else may have.
+        Some(false) if share.space && matches!(expires_at, Change::Keep) => {
+            expires_at = Change::Set(resolve_expiry(state, None, now)?);
+        }
+        _ => {}
+    }
     let title = changed(body.title, |title| {
         checked_label(title, "title", MAX_TEXT_FIELD)
     })?;
@@ -1733,6 +1882,8 @@ async fn changes_of(
         alias,
         sealed_details,
         publish: body.publish,
+        space: body.space,
+        contributions: body.contributions,
     })
 }
 
@@ -2969,6 +3120,79 @@ pub(crate) async fn describe_for_owner(
     ShareResponse::read(state, &share, None).await
 }
 
+/// Puts a file that has arrived in an existing share, and describes the share to
+/// whoever sent it.
+///
+/// # Errors
+///
+/// Returns [`Error`] if a query fails.
+pub(crate) async fn added_to(
+    state: &AppState,
+    share_id: ShareId,
+    file: &NewFile,
+    now: OffsetDateTime,
+) -> Result<ShareResponse> {
+    let Appended { id, freed } = state.shares.append_file(share_id, file, now).await?;
+    drop_freed(state, freed).await;
+    let response = describe_for_owner(state, share_id).await?;
+    let response = if file.contributor.is_some() {
+        response.for_a_visitor()
+    } else {
+        response
+    };
+    Ok(ShareResponse {
+        added: Some(id),
+        ..response
+    })
+}
+
+/// Deletes the objects of a file whose row is gone.
+///
+/// A failure is logged and not returned: the file has left the share, which is
+/// what was asked, and the sweep deletes objects no row names.
+async fn drop_freed(state: &AppState, objects: Vec<(String, String)>) {
+    if let Err(error) = remove_each(state, objects).await {
+        tracing::warn!(%error, "the bytes of a removed file are still there; the sweep will take them");
+    }
+}
+
+/// What a visitor adding a file calls themselves, checked.
+pub(crate) fn contributor(name: Option<String>) -> Result<Contributor> {
+    Ok(Contributor {
+        name: checked_label(name, "sender_name", requests::MAX_SENDER_NAME)?,
+    })
+}
+
+/// Refuses `replaces` from somebody who may add a file and nothing more.
+pub(crate) fn only_for_managers(replaces: Option<&str>) -> Result<()> {
+    if replaces.is_some() {
+        return Err(Error::invalid("replaces", "owner_only")
+            .with_message("only whoever manages the share may replace a file"));
+    }
+    Ok(())
+}
+
+/// The file `replaces` names, when the share has it.
+pub(crate) async fn replaced(
+    state: &AppState,
+    share: Option<&Share>,
+    replaces: Option<&str>,
+) -> Result<Option<String>> {
+    let Some(id) = replaces else {
+        return Ok(None);
+    };
+    let share = share.ok_or_else(|| {
+        Error::invalid("replaces", "needs_share")
+            .with_message("`replaces` goes with the `code` of the share holding that file")
+    })?;
+    let content = state.shares.content_of(share).await?;
+    if content.files().iter().any(|file| file.id == id) {
+        Ok(Some(id.to_owned()))
+    } else {
+        Err(Error::NotFound)
+    }
+}
+
 /// Inserts the share, trying another code each time one is already taken.
 async fn insert_with_fresh_code(
     state: &AppState,
@@ -3309,6 +3533,10 @@ mod tests {
 /// is unlocked. A file name and a size describe the content, and a
 /// password-protected share should not describe itself before the password is
 /// presented. Its link preview is withheld for the same reason.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is an independent fact about the share, and this is its wire format"
+)]
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PublicShareResponse {
     /// The retrieval code.
@@ -3336,6 +3564,11 @@ pub struct PublicShareResponse {
     pub message: Option<String>,
     /// The title and a note's language, sealed, on an encrypted share.
     pub sealed_details: Option<String>,
+    /// Whether its owner keeps it with no end date, adding to it over time.
+    pub space: bool,
+    /// Whether whoever is reading this may add files to it. See
+    /// `POST /shares/{code}/files`.
+    pub contributions: bool,
     /// Every file this share holds. Empty for text and for a locked share.
     pub files: Vec<SharedFile>,
     /// Syntax-highlighting hint.
@@ -3370,6 +3603,8 @@ impl PublicShareResponse {
             title: None,
             message: None,
             sealed_details: None,
+            space: false,
+            contributions: false,
             files: Vec::new(),
             language: None,
             size_bytes: None,
@@ -3387,6 +3622,8 @@ impl PublicShareResponse {
             title: share.title.clone(),
             message: share.message.clone(),
             sealed_details: share.sealed_details.clone(),
+            space: share.space,
+            contributions: share.contributions,
             files: SharedFile::list(content),
             language: match content {
                 Content::Text(text) => text.language.clone(),
@@ -3636,25 +3873,37 @@ pub async fn record_event(
 /// The cost is that a link opened mid-upload shows a partial share. The
 /// uploader hands out the link afterwards.
 ///
+/// # Who may
+///
+/// Whoever manages the share. On one with `contributions`, anybody who can open
+/// it too, with the ticket or the password they would download it with; the file
+/// is then marked as theirs, under the name in `sender_name`.
+///
 /// # Errors
 ///
 /// `400` for a name that is unusable or described the wrong way for the share,
-/// `403` when the caller cannot show it is theirs, `404` when no share has that
-/// code, `409` when the share holds text, `413` when the body is too large,
-/// `507` when something is out of room. The body says whose limit it was.
+/// `404` when no share the caller may add to has that code, `409` when the share holds text, `413`
+/// when the body is too large, `507` when something is out of room. The body says whose limit it
+/// was.
 #[utoipa::path(
     post,
     path = "/shares/{code}/files",
     operation_id = "add_share_file",
     tag = SHARES_TAG,
-    params(("code" = String, Path, description = "The share to add to"), AddFileParams),
+    params(
+        ("code" = String, Path, description = "The share to add to"),
+        AddFileParams,
+        ("X-Share-Ticket" = Option<String>, Header, description = "For a visitor of a share with a password: what unlocking it returned"),
+        ("X-Share-Password" = Option<String>, Header, description = "Or the password itself"),
+    ),
     request_body(content = Vec<u8>, description = "The file", content_type = "application/octet-stream"),
     responses(
         (status = 201, description = "The share as it now stands", body = ShareResponse),
         (status = 400, description = "A name that is unusable, or described the wrong way for the share: in the clear on an encrypted one, sealed on a plain one", body = crate::error::ErrorBody),
-        (status = 403, description = "Not yours", body = crate::error::ErrorBody),
-        (status = 404, description = "No such share", body = crate::error::ErrorBody),
-        (status = 409, description = "That share holds text", body = crate::error::ErrorBody),
+        (status = 401, description = "The share takes files from its visitors, and needs its password", body = crate::error::ErrorBody),
+        (status = 404, description = "No share that takes files from you has that code, or it has no file with the id in `replaces`", body = crate::error::ErrorBody),
+        (status = 409, description = "That share holds text, or as many files as it may", body = crate::error::ErrorBody),
+        (status = 410, description = "The share takes files from its visitors, and has ended", body = crate::error::ErrorBody),
         (status = 413, description = "Body exceeds the configured limit", body = crate::error::ErrorBody),
         (status = 507, description = "Out of room; the body says whether that is the account's quota, its role's, or the instance's", body = crate::error::ErrorBody),
     ),
@@ -3665,12 +3914,13 @@ pub async fn add_file(
     MaybeUser(current): MaybeUser,
     ApiPath(code): ApiPath<String>,
     ApiQuery(params): ApiQuery<AddFileParams>,
-    headers: HeaderMap,
+    visitor: Visitor,
     body: Body,
 ) -> Result<Response> {
     // Adding to another account's share would let a stranger put content behind
-    // its link.
-    let (share, claim) = claimed(&state, &code, Deed::Append, current.as_ref(), &headers).await?;
+    // its link, unless that account said they may.
+    let (share, adding) = adding(&state, &code, current.as_ref(), &visitor).await?;
+    let headers = visitor.headers();
 
     if share.kind != ShareKind::File {
         return Err(Error::new(ErrorCode::ShareIsText));
@@ -3684,7 +3934,18 @@ pub async fn add_file(
         &[("sealed_name", sealed_name.is_some())],
     )?;
     crate::upload::blocked::check_name(&state, filename.as_deref())?;
-    let terms = sender_terms(&state, &share, claim).await?;
+    let terms = sender_terms(&state, &share, adding).await?;
+    let contributor = match adding {
+        Adding::Visitor => Some(contributor(params.sender_name)?),
+        Adding::Manager(_) => {
+            requests::only_through_one("sender_name", params.sender_name.is_some())?;
+            None
+        }
+    };
+    if adding == Adding::Visitor || share.private {
+        only_for_managers(params.replaces.as_deref())?;
+    }
+    let replaces = replaced(&state, Some(&share), params.replaces.as_deref()).await?;
     let item = terms.admit(filename.as_deref(), params.item)?;
     let now = OffsetDateTime::now_utc();
     // The share's owner, not the caller. A management token lets an
@@ -3716,23 +3977,61 @@ pub async fn add_file(
     let file = NewFile {
         segments,
         filename,
-        content_type: recorded_type(share.encryption.is_some(), &headers),
+        content_type: recorded_type(share.encryption.is_some(), headers),
         detected_type: None,
         sealed_name,
         item,
+        contributor,
+        replaces,
         scan: crate::scan::initial(&state, share.encryption.is_some()),
         size_bytes,
         storage,
     };
     let file = crate::upload::blocked::admit(&state, file).await?;
-    state.shares.append_file(share.id, &file, now).await?;
+    let response = added_to(&state, share.id, &file, now).await?;
     state.scan_wake.notify_one();
+    Ok((StatusCode::CREATED, Json(response)).into_response())
+}
 
-    Ok((
-        StatusCode::CREATED,
-        Json(ShareResponse::read(&state, &share, None).await?),
-    )
-        .into_response())
+/// Removes one file from a share, for good. The others keep their `id`, and move
+/// up one position.
+///
+/// # Errors
+///
+/// `404` when the caller has no such share or it has no such file, `409` for the
+/// only file of a share: that is deleting the share, which is its own request.
+#[utoipa::path(
+    delete,
+    path = "/shares/{code}/files/{file}",
+    operation_id = "delete_share_file",
+    tag = SHARES_TAG,
+    params(
+        ("code" = String, Path, description = "The share's retrieval code"),
+        ("file" = String, Path, description = "The file's `id`"),
+        ("X-Share-Management-Token" = Option<String>, Header, description = "For a share made without an account, the token handed out at creation"),
+    ),
+    responses(
+        (status = 200, description = "The share as it now stands", body = ShareResponse),
+        (status = 404, description = "No share of yours has that code, or it has no such file", body = crate::error::ErrorBody),
+        (status = 409, description = "It is the only file", body = crate::error::ErrorBody),
+    ),
+    security((), ("session" = []), ("bearer" = [])),
+)]
+pub async fn delete_file(
+    State(state): State<AppState>,
+    MaybeUser(current): MaybeUser,
+    ApiPath((code, file)): ApiPath<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<ShareResponse>> {
+    // `Edit` and not `Delete`: the sender of a deposit may take it back whole,
+    // not pick at what somebody received.
+    let (share, _) = claimed(&state, &code, Deed::Edit, current.as_ref(), &headers).await?;
+    match state.shares.remove_file(share.id, &file).await? {
+        RemovedFile::Freed(objects) => drop_freed(&state, objects).await,
+        RemovedFile::Missing => return Err(Error::NotFound),
+        RemovedFile::Last => return Err(Error::new(ErrorCode::ShareLastFile)),
+    }
+    Ok(Json(describe_for_owner(&state, share.id).await?))
 }
 
 /// The account a share belongs to, or `None` for one that has none.
@@ -3748,9 +4047,9 @@ pub(crate) async fn owner_of(state: &AppState, share: &Share) -> Result<Option<U
 pub(crate) async fn sender_terms(
     state: &AppState,
     share: &Share,
-    claim: Claim,
+    adding: Adding,
 ) -> Result<requests::Terms> {
-    if claim == Claim::Token && share.private {
+    if adding == Adding::Manager(Claim::Token) && share.private {
         return requests::terms(state, share.request_id).await;
     }
     Ok(requests::Terms::default())
@@ -3782,12 +4081,12 @@ pub struct PreviewBody(
 /// too large, `415` when it is neither format.
 #[utoipa::path(
     put,
-    path = "/shares/{code}/files/{position}/preview",
+    path = "/shares/{code}/files/{file}/preview",
     operation_id = "put_file_preview",
     tag = SHARES_TAG,
     params(
         ("code" = String, Path, description = "The share's retrieval code"),
-        ("position" = u32, Path, description = "The file's position in the share, from zero"),
+        ("file" = String, Path, description = "The file's `id`, or its position in the share, from zero"),
         ("X-Share-Management-Token" = Option<String>, Header, description = "For a share made without an account, the token handed out at creation"),
     ),
     request_body(content = PreviewBody, description = "The image", content_type = "application/octet-stream"),
@@ -3805,11 +4104,11 @@ pub struct PreviewBody(
 pub async fn put_file_preview(
     State(state): State<AppState>,
     MaybeUser(current): MaybeUser,
-    ApiPath((code, position)): ApiPath<(String, u32)>,
-    headers: HeaderMap,
+    ApiPath((code, name)): ApiPath<(String, String)>,
+    visitor: Visitor,
     body: Body,
 ) -> Result<StatusCode> {
-    let (share, _) = claimed(&state, &code, Deed::Append, current.as_ref(), &headers).await?;
+    let (share, adding) = adding(&state, &code, current.as_ref(), &visitor).await?;
     if share.kind != ShareKind::File {
         return Err(Error::new(ErrorCode::ShareIsText));
     }
@@ -3819,10 +4118,14 @@ pub async fn put_file_preview(
         ));
     }
     let content = state.shares.content_of(&share).await?;
-    let file = usize::try_from(position)
-        .ok()
-        .and_then(|position| content.files().get(position))
+    let file = FileName::from(name)
+        .among(content.files())
         .ok_or(Error::NotFound)?;
+    // A visitor may put a picture on what a visitor just sent. Not on the
+    // owner's files, and not in place of a picture that is there.
+    if adding == Adding::Visitor && !fresh_from_a_visitor(file, OffsetDateTime::now_utc()) {
+        return Err(Error::NotFound);
+    }
 
     let picture = small_body(body, state.config().server.upload_stall()).await?;
     if picture.is_empty() {
@@ -3850,6 +4153,13 @@ pub async fn put_file_preview(
         Stored::Full => Err(Error::new(ErrorCode::SharePreviewsFull)),
         Stored::NoFile => Err(Error::NotFound),
     }
+}
+
+/// Whether a file was added by a visitor in the last hour and has no thumbnail.
+fn fresh_from_a_visitor(file: &FilePart, now: OffsetDateTime) -> bool {
+    file.contributor.is_some()
+        && !file.has_preview
+        && now < file.created_at.saturating_add(time::Duration::hours(1))
 }
 
 /// Reads a thumbnail whole, stopping at the most one may be.
@@ -3893,4 +4203,12 @@ pub struct AddFileParams {
     /// this file is, by name.
     #[param(example = "Passport")]
     pub item: Option<String>,
+    /// For a visitor adding to a share that lets them: who they are, up to 80
+    /// characters.
+    #[param(example = "Camille")]
+    pub sender_name: Option<String>,
+    /// For whoever manages the share: the `id` of the file this one takes the
+    /// place of. The old one is gone once the new one has arrived, not before.
+    #[param(example = "01K1ZQK9V8QF5S3T4M2N6P7R8S")]
+    pub replaces: Option<String>,
 }

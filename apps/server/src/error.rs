@@ -360,6 +360,13 @@ error_codes! {
     AliasNeedsPassword => BAD_REQUEST, "an alias can be guessed, so the share must have a password";
     /// The share holds as many bytes of thumbnails as one share may.
     SharePreviewsFull => CONFLICT, "this share holds as many thumbnails as one share may";
+    /// A share its visitors add to, with as many files as one may hold.
+    /// `details.max`.
+    ShareFull => CONFLICT, "this share holds as many files as it may";
+    /// The only file of a share, which cannot be removed on its own.
+    ShareLastFile => CONFLICT, "this is the share's only file; delete the share instead";
+    /// This instance keeps no share for ever.
+    SpacesDisabled => BAD_REQUEST, "this instance does not keep shares without an end date";
 
     // ── Request links ───────────────────────────────────────────────────
     /// A request link that wants a password, and none was given.

@@ -73,7 +73,7 @@ const MAX_ITEM_NAME: usize = 80;
 const MAX_EXTENSION: usize = 16;
 
 /// Longest `sender_name`, in characters. A name, not a second message.
-const MAX_SENDER_NAME: usize = 80;
+pub(crate) const MAX_SENDER_NAME: usize = 80;
 
 /// Body of `POST /requests`. The password, if any, travels in
 /// `X-Share-Password`, as a share's does.

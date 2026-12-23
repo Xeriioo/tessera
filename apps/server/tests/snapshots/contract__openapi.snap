@@ -913,6 +913,10 @@ expression: document
             "minimum": 0,
             "type": "integer"
           },
+          "spaces": {
+            "description": "Whether a signed-in account may keep a file share with no end date. See\n`space` on `PATCH /shares/{code}`.",
+            "type": "boolean"
+          },
           "speed_test": {
             "description": "Whether this caller may run a speed test.\n\nPer caller, not per instance: an instance can offer the test to accounts\nbut not visitors, and a visitor should see the same as on an instance\nwithout the test.",
             "type": "boolean"
@@ -950,6 +954,7 @@ expression: document
           "account_password_requires_symbol",
           "account_password_breach_check",
           "share_password_min_length",
+          "spaces",
           "strip_metadata",
           "registration_requires_confirmation",
           "password_reset",
@@ -1909,6 +1914,9 @@ expression: document
           "alias_taken",
           "alias_needs_password",
           "share_previews_full",
+          "share_full",
+          "share_last_file",
+          "spaces_disabled",
           "request_password_required",
           "request_password_incorrect",
           "request_expired",
@@ -2473,6 +2481,13 @@ expression: document
               "null"
             ]
           },
+          "contributions": {
+            "description": "Whether whoever can open the share may add files to it. For a file share\nthe server can read, by the account it belongs to: what visitors add\ncounts against that account's quota.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "expires_in_hours": {
             "description": "How long from now the share should last. `null` means it stops expiring.",
             "example": 24,
@@ -2523,6 +2538,13 @@ expression: document
             "description": "The title and a note's language, sealed, for an encrypted share only.\n`null` removes them.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "space": {
+            "description": "`true` keeps the share with no end date and no use limit, whatever the\ninstance's longest lifetime: a space, whose files its owner adds,\nreplaces and removes behind one link. `false` ends that, and it gets the\nlifetime sent along or the instance's default.\n\nFor a file share, by the account it belongs to, where `/capabilities`\nsays `spaces`.",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -2751,6 +2773,10 @@ expression: document
             "example": "0ZPQ4M7K",
             "type": "string"
           },
+          "contributions": {
+            "description": "Whether whoever is reading this may add files to it. See\n`POST /shares/{code}/files`.",
+            "type": "boolean"
+          },
           "created_at": {
             "description": "When it was created, RFC 3339.",
             "type": [
@@ -2830,6 +2856,10 @@ expression: document
               "null"
             ]
           },
+          "space": {
+            "description": "Whether its owner keeps it with no end date, adding to it over time.",
+            "type": "boolean"
+          },
           "title": {
             "description": "Display name.",
             "type": [
@@ -2856,6 +2886,8 @@ expression: document
           "kind",
           "has_password",
           "unlocked",
+          "space",
+          "contributions",
           "files",
           "scanning"
         ],
@@ -3717,6 +3749,13 @@ expression: document
       "ShareResponse": {
         "description": "A share as the API describes it. Never carries the content.",
         "properties": {
+          "added": {
+            "description": "The `id` of the file this request added. Only in the answer to one that\nadded a file to an existing share.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "alias": {
             "description": "The readable name it also answers to, as in `/s/vacances`.",
             "example": "vacances",
@@ -3729,6 +3768,10 @@ expression: document
             "description": "The retrieval code, as a person reads it.",
             "example": "0ZPQ4M7K",
             "type": "string"
+          },
+          "contributions": {
+            "description": "Whether whoever can open it may add files to it.",
+            "type": "boolean"
           },
           "copy_count": {
             "description": "How many times a client reported it being copied.",
@@ -3876,6 +3919,10 @@ expression: document
             "minimum": 0,
             "type": "integer"
           },
+          "space": {
+            "description": "Whether its owner keeps it with no end date. See `PATCH /shares/{code}`.",
+            "type": "boolean"
+          },
           "title": {
             "description": "Display name.",
             "type": [
@@ -3911,6 +3958,8 @@ expression: document
           "path",
           "kind",
           "private",
+          "space",
+          "contributions",
           "files",
           "size_bytes",
           "has_password",
@@ -3926,6 +3975,22 @@ expression: document
       "SharedFile": {
         "description": "One file in a share, as the API describes it.",
         "properties": {
+          "added_at": {
+            "description": "When it was added, RFC 3339.",
+            "type": "string"
+          },
+          "added_by": {
+            "description": "What that visitor called themselves. Nobody checked it.",
+            "example": "Camille",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contributed": {
+            "description": "Whether a visitor added it, on a share that lets them.",
+            "type": "boolean"
+          },
           "filename": {
             "description": "What it was uploaded as.",
             "example": "holiday.jpg",
@@ -3937,6 +4002,11 @@ expression: document
           "has_preview": {
             "description": "Whether `/s/{code}/preview?file={position}` has a thumbnail of it.",
             "type": "boolean"
+          },
+          "id": {
+            "description": "What to call it in `?file=`, to replace it or to remove it. Unlike its\nposition, it stays the same when other files come and go.",
+            "example": "01K1ZQK9V8QF5S3T4M2N6P7R8S",
+            "type": "string"
           },
           "item": {
             "description": "Which of the things its request expects it was sent as.",
@@ -3967,9 +4037,12 @@ expression: document
           }
         },
         "required": [
+          "id",
           "position",
           "size_bytes",
-          "has_preview"
+          "has_preview",
+          "contributed",
+          "added_at"
         ],
         "type": "object"
       },
@@ -11225,6 +11298,15 @@ expression: document
             }
           },
           {
+            "description": "`true` for the shares kept with no end date only. Not with the two\nothers, since nothing received is one.",
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Only what came through the request link with this code.",
             "in": "query",
             "name": "request",
@@ -11920,7 +12002,7 @@ expression: document
     },
     "/api/v1/shares/{code}/files": {
       "post": {
-        "description": "# Why files arrive one at a time\n\nA request carrying five files loses all five when it drops at the fourth,\nwhich is what uploading a folder of photos over a home connection runs\ninto. A file that fails here is retried alone.\n\n# Why the share exists before its second file\n\nThere is no draft state. A share is created by its first file and grown by\nthe rest, so nothing has to be finalised, and an interrupted upload leaves a\nshare with what did arrive instead of nothing.\n\nThe cost is that a link opened mid-upload shows a partial share. The\nuploader hands out the link afterwards.\n\n# Errors\n\n`400` for a name that is unusable or described the wrong way for the share,\n`403` when the caller cannot show it is theirs, `404` when no share has that\ncode, `409` when the share holds text, `413` when the body is too large,\n`507` when something is out of room. The body says whose limit it was.",
+        "description": "# Why files arrive one at a time\n\nA request carrying five files loses all five when it drops at the fourth,\nwhich is what uploading a folder of photos over a home connection runs\ninto. A file that fails here is retried alone.\n\n# Why the share exists before its second file\n\nThere is no draft state. A share is created by its first file and grown by\nthe rest, so nothing has to be finalised, and an interrupted upload leaves a\nshare with what did arrive instead of nothing.\n\nThe cost is that a link opened mid-upload shows a partial share. The\nuploader hands out the link afterwards.\n\n# Who may\n\nWhoever manages the share. On one with `contributions`, anybody who can open\nit too, with the ticket or the password they would download it with; the file\nis then marked as theirs, under the name in `sender_name`.\n\n# Errors\n\n`400` for a name that is unusable or described the wrong way for the share,\n`404` when no share the caller may add to has that code, `409` when the share holds text, `413`\nwhen the body is too large, `507` when something is out of room. The body says whose limit it\nwas.",
         "operationId": "add_share_file",
         "parameters": [
           {
@@ -11959,6 +12041,50 @@ expression: document
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "For a visitor adding to a share that lets them: who they are, up to 80\ncharacters.",
+            "example": "Camille",
+            "in": "query",
+            "name": "sender_name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "For whoever manages the share: the `id` of the file this one takes the\nplace of. The old one is gone once the new one has arrived, not before.",
+            "example": "01K1ZQK9V8QF5S3T4M2N6P7R8S",
+            "in": "query",
+            "name": "replaces",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a visitor of a share with a password: what unlocking it returned",
+            "in": "header",
+            "name": "X-Share-Ticket",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Or the password itself",
+            "in": "header",
+            "name": "X-Share-Password",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -11999,7 +12125,7 @@ expression: document
             },
             "description": "A name that is unusable, or described the wrong way for the share: in the clear on an encrypted one, sealed on a plain one"
           },
-          "403": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12007,7 +12133,7 @@ expression: document
                 }
               }
             },
-            "description": "Not yours"
+            "description": "The share takes files from its visitors, and needs its password"
           },
           "404": {
             "content": {
@@ -12017,7 +12143,7 @@ expression: document
                 }
               }
             },
-            "description": "No such share"
+            "description": "No share that takes files from you has that code, or it has no file with the id in `replaces`"
           },
           "409": {
             "content": {
@@ -12027,7 +12153,17 @@ expression: document
                 }
               }
             },
-            "description": "That share holds text"
+            "description": "That share holds text, or as many files as it may"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The share takes files from its visitors, and has ended"
           },
           "413": {
             "content": {
@@ -12065,7 +12201,90 @@ expression: document
         ]
       }
     },
-    "/api/v1/shares/{code}/files/{position}/preview": {
+    "/api/v1/shares/{code}/files/{file}": {
+      "delete": {
+        "description": "# Errors\n\n`404` when the caller has no such share or it has no such file, `409` for the\nonly file of a share: that is deleting the share, which is its own request.",
+        "operationId": "delete_share_file",
+        "parameters": [
+          {
+            "description": "The share's retrieval code",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's `id`",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a share made without an account, the token handed out at creation",
+            "in": "header",
+            "name": "X-Share-Management-Token",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponse"
+                }
+              }
+            },
+            "description": "The share as it now stands"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No share of yours has that code, or it has no such file"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "It is the only file"
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Removes one file from a share, for good. The others keep their `id`, and move\nup one position.",
+        "tags": [
+          "shares"
+        ]
+      }
+    },
+    "/api/v1/shares/{code}/files/{file}/preview": {
       "put": {
         "description": "At most 128 KiB of WebP or JPEG. Which of the two is read from the first\nbytes, never from `Content-Type`. One per file: sending another replaces\nit. It goes when the file does, and counts against the owner's quota.\n\nThe server never makes one itself. Decoding images somebody else chose is a\nlot of memory and a lot of attack surface, and the browser that sent the\nfile has already decoded it.\n\n# Errors\n\n`400` on an encrypted share, whose thumbnail would show what it seals, `404`\nwhen the caller has no such share or the share no such file, `409` when it\nholds text or already has all the thumbnails one share may, `413` when it is\ntoo large, `415` when it is neither format.",
         "operationId": "put_file_preview",
@@ -12080,14 +12299,12 @@ expression: document
             }
           },
           {
-            "description": "The file's position in the share, from zero",
+            "description": "The file's `id`, or its position in the share, from zero",
             "in": "path",
-            "name": "position",
+            "name": "file",
             "required": true,
             "schema": {
-              "format": "int32",
-              "minimum": 0,
-              "type": "integer"
+              "type": "string"
             }
           },
           {
@@ -13018,7 +13235,7 @@ expression: document
             }
           },
           {
-            "description": "With `request`: who is sending this, up to 80 characters.",
+            "description": "With `request`, or `code` for a visitor adding to a share that lets\nthem: who is sending this, up to 80 characters.",
             "example": "Camille",
             "in": "query",
             "name": "sender_name",
@@ -13032,6 +13249,16 @@ expression: document
             "example": "Passport",
             "in": "query",
             "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "With `code`, for whoever manages the share: the `id` of the file this one\ntakes the place of once it has arrived.",
+            "example": "01K1ZQK9V8QF5S3T4M2N6P7R8S",
+            "in": "query",
+            "name": "replaces",
             "required": false,
             "schema": {
               "type": "string"

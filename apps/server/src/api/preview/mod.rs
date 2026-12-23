@@ -590,6 +590,8 @@ pub mod testing {
             request_id: None,
             sender_name: None,
             private: false,
+            space: false,
+            contributions: false,
             encryption: None,
             sealed_details: None,
             og_config: None,
@@ -632,6 +634,8 @@ mod tests {
     fn content() -> Content {
         Content::Files(vec![FilePart {
             item: None,
+            contributor: None,
+            created_at: OffsetDateTime::UNIX_EPOCH,
             id: "file".to_owned(),
             has_preview: false,
             segments: Vec::new(),
@@ -649,6 +653,8 @@ mod tests {
     fn named(filename: &str) -> Content {
         Content::Files(vec![FilePart {
             item: None,
+            contributor: None,
+            created_at: OffsetDateTime::UNIX_EPOCH,
             id: "file".to_owned(),
             has_preview: false,
             segments: Vec::new(),
@@ -920,6 +926,8 @@ mod tests {
             request_id: None,
             sender_name: None,
             private: false,
+            space: false,
+            contributions: false,
             encryption: None,
             sealed_details: None,
             og_config: None,

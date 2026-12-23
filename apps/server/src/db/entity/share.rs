@@ -86,6 +86,10 @@ pub struct Model {
     /// Whether only the owner may read it. See the migration for why this is
     /// not read off `request_id`.
     pub private: bool,
+    /// Whether its owner keeps it, with no end date. See `m20261223_000002`.
+    pub space: bool,
+    /// Whether whoever can open it may add files.
+    pub contributions: bool,
 }
 
 /// No relations declared; the foreign keys are enforced by the database.

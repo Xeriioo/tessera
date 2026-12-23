@@ -18,7 +18,12 @@ use crate::{
             upload_part::{self, Entity as UploadPartEntity},
             upload_segment::{self, Entity as UploadSegmentEntity},
         },
-        repository::{quota::Scope, share::Encryption, total, user::CorruptRow},
+        repository::{
+            quota::Scope,
+            share::{Contributor, Encryption},
+            total,
+            user::CorruptRow,
+        },
     },
     upload::sink::TakenPart,
 };
@@ -128,6 +133,10 @@ pub struct Upload {
     pub expires_at: OffsetDateTime,
     /// Set when the share this becomes is a deposit.
     pub deposit: Option<DepositSession>,
+    /// Set when a visitor is adding to a share that lets them.
+    pub contributor: Option<Contributor>,
+    /// The file it takes the place of once it is here.
+    pub replaces: Option<String>,
 }
 
 /// What a session opened through a request link carries.
@@ -226,12 +235,16 @@ impl Upload {
                         .map(RequestId::parse)
                         .transpose()
                         .map_err(fail)?,
-                    sender_name: model.sender_name,
+                    sender_name: model.sender_name.clone(),
                     item: model.item,
                 })
             } else {
                 None
             },
+            contributor: model.contributed.then_some(Contributor {
+                name: model.sender_name,
+            }),
+            replaces: model.replaces,
         })
     }
 }
@@ -266,6 +279,10 @@ pub struct NewUpload {
     pub multipart_id: Option<String>,
     /// Set when it came through a request link and holds one of its places.
     pub deposit: Option<DepositSession>,
+    /// Set when a visitor is adding to a share that lets them.
+    pub contributor: Option<Contributor>,
+    /// The file it takes the place of once it is here.
+    pub replaces: Option<String>,
 }
 
 /// The restriction that limits open sessions to one scope, or `None` for the
@@ -344,12 +361,15 @@ impl UploadRepository {
             sender_name: Set(new
                 .deposit
                 .as_ref()
-                .and_then(|deposit| deposit.sender_name.clone())),
+                .and_then(|deposit| deposit.sender_name.clone())
+                .or_else(|| new.contributor.as_ref().and_then(|who| who.name.clone()))),
             private: Set(new.deposit.is_some()),
             item: Set(new
                 .deposit
                 .as_ref()
                 .and_then(|deposit| deposit.item.clone())),
+            contributed: Set(new.contributor.is_some()),
+            replaces: Set(new.replaces.clone()),
         })
         .exec(&transaction)
         .await?;
@@ -399,6 +419,8 @@ impl UploadRepository {
             }],
             expires_at,
             deposit: new.deposit.clone(),
+            contributor: new.contributor.clone(),
+            replaces: new.replaces.clone(),
         })
     }
 

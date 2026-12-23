@@ -751,6 +751,8 @@ impl<'a> Shares<'a> {
             request_id: None,
             sender_name: None,
             private: false,
+            space: false,
+            contributions: false,
             encryption: None,
             sealed_details: None,
             og_config: None,
@@ -856,6 +858,8 @@ impl<'a> Shares<'a> {
                     // it is not that column.
                     sealed_name: Some("bmFtZQ".repeat(100)),
                     item: None,
+                    contributor: None,
+                    replaces: None,
                     scan: None,
                     size_bytes: 1_048_576,
                     storage: StorageLocation::Object {

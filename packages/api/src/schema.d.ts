@@ -2325,12 +2325,18 @@ export interface paths {
          *     The cost is that a link opened mid-upload shows a partial share. The
          *     uploader hands out the link afterwards.
          *
+         *     # Who may
+         *
+         *     Whoever manages the share. On one with `contributions`, anybody who can open
+         *     it too, with the ticket or the password they would download it with; the file
+         *     is then marked as theirs, under the name in `sender_name`.
+         *
          *     # Errors
          *
          *     `400` for a name that is unusable or described the wrong way for the share,
-         *     `403` when the caller cannot show it is theirs, `404` when no share has that
-         *     code, `409` when the share holds text, `413` when the body is too large,
-         *     `507` when something is out of room. The body says whose limit it was.
+         *     `404` when no share the caller may add to has that code, `409` when the share holds text, `413`
+         *     when the body is too large, `507` when something is out of room. The body says whose limit it
+         *     was.
          */
         post: operations["add_share_file"];
         delete?: never;
@@ -2339,7 +2345,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/shares/{code}/files/{position}/preview": {
+    "/api/v1/shares/{code}/files/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Removes one file from a share, for good. The others keep their `id`, and move
+         *     up one position.
+         * @description # Errors
+         *
+         *     `404` when the caller has no such share or it has no such file, `409` for the
+         *     only file of a share: that is deleting the share, which is its own request.
+         */
+        delete: operations["delete_share_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/{code}/files/{file}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -3570,6 +3600,11 @@ export interface components {
              */
             share_password_min_length: number;
             /**
+             * @description Whether a signed-in account may keep a file share with no end date. See
+             *     `space` on `PATCH /shares/{code}`.
+             */
+            spaces: boolean;
+            /**
              * @description Whether this caller may run a speed test.
              *
              *     Per caller, not per instance: an instance can offer the test to accounts
@@ -4137,7 +4172,7 @@ export interface components {
          *     change, and `details` carries what a translation needs.
          * @enum {string}
          */
-        ErrorCode: "not_found" | "not_signed_in" | "permission_denied" | "session_required" | "password_change_required" | "payload_too_large" | "insufficient_storage" | "range_not_satisfiable" | "too_many_requests" | "scanning" | "unsupported_media_type" | "timeout" | "unavailable" | "internal" | "invalid_body" | "invalid_query" | "invalid_path" | "body_empty" | "body_incomplete" | "body_length_mismatch" | "value_empty" | "value_length" | "value_invalid" | "value_reserved" | "value_out_of_range" | "conflicting_fields" | "invalid_credentials" | "current_password_incorrect" | "reauthentication_required" | "mfa_code_incorrect" | "mfa_challenge_unusable" | "mfa_already_enabled" | "passkey_rejected" | "passkey_invalid" | "passkey_already_registered" | "password_breached" | "registration_closed" | "invite_required" | "invite_unusable" | "registration_link_unusable" | "reset_link_unusable" | "verification_link_unusable" | "device_authorization_pending" | "device_authorization_denied" | "device_code_unusable" | "email_not_verified" | "mail_disabled" | "username_taken" | "email_taken" | "account_exists" | "email_already_verified" | "last_administrator" | "last_sign_in_method" | "unknown_permission" | "role_name_taken" | "builtin_role_immutable" | "share_password_required" | "share_password_incorrect" | "share_expired" | "share_exhausted" | "share_content_removed" | "share_is_file" | "share_encrypted" | "share_password_is_key" | "share_is_text" | "text_too_large" | "code_space_exhausted" | "archive_too_large_for_zip" | "encryption_disabled" | "encryption_invalid" | "alias_taken" | "alias_needs_password" | "share_previews_full" | "request_password_required" | "request_password_incorrect" | "request_expired" | "request_closed" | "request_full" | "request_file_type" | "upload_offset_mismatch" | "upload_exceeds_length" | "upload_conflict" | "upload_chunk_too_small" | "upload_parts_mismatch" | "upload_not_direct" | "upload_direct_unavailable" | "upload_abandoned" | "resumable_unsupported" | "file_type_blocked" | "anonymous_upload_disabled" | "setting_unknown" | "setting_secret" | "setting_fixed_at_boot" | "setting_invalid" | "confirmation_required" | "provider_insecure" | "provider_unreachable" | "backend_unreachable" | "backend_credential_unreadable" | "backend_credentials_required" | "backend_name_taken" | "backend_in_use" | "invalid_hash_prefix" | "invalid_configuration";
+        ErrorCode: "not_found" | "not_signed_in" | "permission_denied" | "session_required" | "password_change_required" | "payload_too_large" | "insufficient_storage" | "range_not_satisfiable" | "too_many_requests" | "scanning" | "unsupported_media_type" | "timeout" | "unavailable" | "internal" | "invalid_body" | "invalid_query" | "invalid_path" | "body_empty" | "body_incomplete" | "body_length_mismatch" | "value_empty" | "value_length" | "value_invalid" | "value_reserved" | "value_out_of_range" | "conflicting_fields" | "invalid_credentials" | "current_password_incorrect" | "reauthentication_required" | "mfa_code_incorrect" | "mfa_challenge_unusable" | "mfa_already_enabled" | "passkey_rejected" | "passkey_invalid" | "passkey_already_registered" | "password_breached" | "registration_closed" | "invite_required" | "invite_unusable" | "registration_link_unusable" | "reset_link_unusable" | "verification_link_unusable" | "device_authorization_pending" | "device_authorization_denied" | "device_code_unusable" | "email_not_verified" | "mail_disabled" | "username_taken" | "email_taken" | "account_exists" | "email_already_verified" | "last_administrator" | "last_sign_in_method" | "unknown_permission" | "role_name_taken" | "builtin_role_immutable" | "share_password_required" | "share_password_incorrect" | "share_expired" | "share_exhausted" | "share_content_removed" | "share_is_file" | "share_encrypted" | "share_password_is_key" | "share_is_text" | "text_too_large" | "code_space_exhausted" | "archive_too_large_for_zip" | "encryption_disabled" | "encryption_invalid" | "alias_taken" | "alias_needs_password" | "share_previews_full" | "share_full" | "share_last_file" | "spaces_disabled" | "request_password_required" | "request_password_incorrect" | "request_expired" | "request_closed" | "request_full" | "request_file_type" | "upload_offset_mismatch" | "upload_exceeds_length" | "upload_conflict" | "upload_chunk_too_small" | "upload_parts_mismatch" | "upload_not_direct" | "upload_direct_unavailable" | "upload_abandoned" | "resumable_unsupported" | "file_type_blocked" | "anonymous_upload_disabled" | "setting_unknown" | "setting_secret" | "setting_fixed_at_boot" | "setting_invalid" | "confirmation_required" | "provider_insecure" | "provider_unreachable" | "backend_unreachable" | "backend_credential_unreadable" | "backend_credentials_required" | "backend_name_taken" | "backend_in_use" | "invalid_hash_prefix" | "invalid_configuration";
         /** @description Body of a successful `GET /health`. */
         HealthResponse: {
             /**
@@ -4481,6 +4516,12 @@ export interface components {
              */
             alias?: string | null;
             /**
+             * @description Whether whoever can open the share may add files to it. For a file share
+             *     the server can read, by the account it belongs to: what visitors add
+             *     counts against that account's quota.
+             */
+            contributions?: boolean | null;
+            /**
              * Format: int64
              * @description How long from now the share should last. `null` means it stops expiring.
              * @example 24
@@ -4530,6 +4571,16 @@ export interface components {
              *     `null` removes them.
              */
             sealed_details?: string | null;
+            /**
+             * @description `true` keeps the share with no end date and no use limit, whatever the
+             *     instance's longest lifetime: a space, whose files its owner adds,
+             *     replaces and removes behind one link. `false` ends that, and it gets the
+             *     lifetime sent along or the instance's default.
+             *
+             *     For a file share, by the account it belongs to, where `/capabilities`
+             *     says `spaces`.
+             */
+            space?: boolean | null;
             /**
              * @description The display name, up to 191 characters. `null` or an empty string removes
              *     it. Refused on an encrypted share, which keeps it in `sealed_details`.
@@ -4691,6 +4742,11 @@ export interface components {
              * @example 0ZPQ4M7K
              */
             code: string;
+            /**
+             * @description Whether whoever is reading this may add files to it. See
+             *     `POST /shares/{code}/files`.
+             */
+            contributions: boolean;
             /** @description When it was created, RFC 3339. */
             created_at?: string | null;
             /**
@@ -4731,6 +4787,8 @@ export interface components {
              * @description Size of the content in bytes.
              */
             size_bytes?: number | null;
+            /** @description Whether its owner keeps it with no end date, adding to it over time. */
+            space: boolean;
             /** @description Display name. */
             title?: string | null;
             /** @description Whether the fields below are filled in. */
@@ -5292,6 +5350,11 @@ export interface components {
         /** @description A share as the API describes it. Never carries the content. */
         ShareResponse: {
             /**
+             * @description The `id` of the file this request added. Only in the answer to one that
+             *     added a file to an existing share.
+             */
+            added?: string | null;
+            /**
              * @description The readable name it also answers to, as in `/s/vacances`.
              * @example vacances
              */
@@ -5301,6 +5364,8 @@ export interface components {
              * @example 0ZPQ4M7K
              */
             code: string;
+            /** @description Whether whoever can open it may add files to it. */
+            contributions: boolean;
             /**
              * Format: int32
              * @description How many times a client reported it being copied.
@@ -5406,6 +5471,8 @@ export interface components {
              * @example 1048576
              */
             size_bytes: number;
+            /** @description Whether its owner keeps it with no end date. See `PATCH /shares/{code}`. */
+            space: boolean;
             /** @description Display name. */
             title?: string | null;
             /**
@@ -5429,6 +5496,15 @@ export interface components {
         };
         /** @description One file in a share, as the API describes it. */
         SharedFile: {
+            /** @description When it was added, RFC 3339. */
+            added_at: string;
+            /**
+             * @description What that visitor called themselves. Nobody checked it.
+             * @example Camille
+             */
+            added_by?: string | null;
+            /** @description Whether a visitor added it, on a share that lets them. */
+            contributed: boolean;
             /**
              * @description What it was uploaded as.
              * @example holiday.jpg
@@ -5436,6 +5512,12 @@ export interface components {
             filename?: string | null;
             /** @description Whether `/s/{code}/preview?file={position}` has a thumbnail of it. */
             has_preview: boolean;
+            /**
+             * @description What to call it in `?file=`, to replace it or to remove it. Unlike its
+             *     position, it stays the same when other files come and go.
+             * @example 01K1ZQK9V8QF5S3T4M2N6P7R8S
+             */
+            id: string;
             /**
              * @description Which of the things its request expects it was sent as.
              * @example Passport
@@ -10868,6 +10950,11 @@ export interface operations {
                  *     for everything else. Both when omitted.
                  */
                 received?: boolean;
+                /**
+                 * @description `true` for the shares kept with no end date only. Not with the two
+                 *     others, since nothing received is one.
+                 */
+                space?: boolean;
                 /** @description Only what came through the request link with this code. */
                 request?: string;
             };
@@ -11395,8 +11482,25 @@ export interface operations {
                  * @example Passport
                  */
                 item?: string;
+                /**
+                 * @description For a visitor adding to a share that lets them: who they are, up to 80
+                 *     characters.
+                 * @example Camille
+                 */
+                sender_name?: string;
+                /**
+                 * @description For whoever manages the share: the `id` of the file this one takes the
+                 *     place of. The old one is gone once the new one has arrived, not before.
+                 * @example 01K1ZQK9V8QF5S3T4M2N6P7R8S
+                 */
+                replaces?: string;
             };
-            header?: never;
+            header?: {
+                /** @description For a visitor of a share with a password: what unlocking it returned */
+                "X-Share-Ticket"?: string | null;
+                /** @description Or the password itself */
+                "X-Share-Password"?: string | null;
+            };
             path: {
                 /** @description The share to add to */
                 code: string;
@@ -11428,8 +11532,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not yours */
-            403: {
+            /** @description The share takes files from its visitors, and needs its password */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11437,7 +11541,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No such share */
+            /** @description No share that takes files from you has that code, or it has no file with the id in `replaces` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11446,8 +11550,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description That share holds text */
+            /** @description That share holds text, or as many files as it may */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The share takes files from its visitors, and has ended */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11475,6 +11588,52 @@ export interface operations {
             };
         };
     };
+    delete_share_file: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For a share made without an account, the token handed out at creation */
+                "X-Share-Management-Token"?: string | null;
+            };
+            path: {
+                /** @description The share's retrieval code */
+                code: string;
+                /** @description The file's `id` */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The share as it now stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponse"];
+                };
+            };
+            /** @description No share of yours has that code, or it has no such file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It is the only file */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     put_file_preview: {
         parameters: {
             query?: never;
@@ -11485,8 +11644,8 @@ export interface operations {
             path: {
                 /** @description The share's retrieval code */
                 code: string;
-                /** @description The file's position in the share, from zero */
-                position: number;
+                /** @description The file's `id`, or its position in the share, from zero */
+                file: string;
             };
             cookie?: never;
         };
@@ -12140,7 +12299,8 @@ export interface operations {
                  */
                 request?: string;
                 /**
-                 * @description With `request`: who is sending this, up to 80 characters.
+                 * @description With `request`, or `code` for a visitor adding to a share that lets
+                 *     them: who is sending this, up to 80 characters.
                  * @example Camille
                  */
                 sender_name?: string;
@@ -12150,6 +12310,12 @@ export interface operations {
                  * @example Passport
                  */
                 item?: string;
+                /**
+                 * @description With `code`, for whoever manages the share: the `id` of the file this one
+                 *     takes the place of once it has arrived.
+                 * @example 01K1ZQK9V8QF5S3T4M2N6P7R8S
+                 */
+                replaces?: string;
             };
             header?: {
                 /** @description The request's password, if it has one */

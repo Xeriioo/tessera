@@ -84,14 +84,14 @@ use crate::{
         extract::{ApiJson, ApiPath, ApiQuery},
         gate::Visitor,
         requests::{self, Place},
-        rights::{Claim, Deed, claimed},
+        rights::{Adding, Claim, adding},
         sealed,
         shares::{self, ShareResponse, object_key},
         tokens::format_timestamp,
     },
     auth::{extract::MaybeUser, secret::Secret},
     db::repository::{
-        share::{Encryption, NewFile, Share, ShareKind, StorageLocation},
+        share::{Contributor, Encryption, NewFile, Share, ShareKind, StorageLocation},
         upload::{DepositSession, NewUpload, Upload},
         user::User,
     },
@@ -147,13 +147,18 @@ pub struct CreateUploadParams {
     /// and given back if the upload is abandoned.
     #[param(example = "7RT2W9HD")]
     pub request: Option<String>,
-    /// With `request`: who is sending this, up to 80 characters.
+    /// With `request`, or `code` for a visitor adding to a share that lets
+    /// them: who is sending this, up to 80 characters.
     #[param(example = "Camille")]
     pub sender_name: Option<String>,
     /// With `request`, or `code` for the sender of a deposit: which of the
     /// things the request expects this file is, by name.
     #[param(example = "Passport")]
     pub item: Option<String>,
+    /// With `code`, for whoever manages the share: the `id` of the file this one
+    /// takes the place of once it has arrived.
+    #[param(example = "01K1ZQK9V8QF5S3T4M2N6P7R8S")]
+    pub replaces: Option<String>,
 }
 
 /// A session that has just been opened.
@@ -256,6 +261,7 @@ pub async fn create(
         owner,
         share,
         deposit,
+        contributor,
         most,
         place,
     } = destination(&state, current.as_ref(), &mut params, &visitor).await?;
@@ -265,6 +271,7 @@ pub async fn create(
             owner: owner.as_ref(),
             share: share.as_ref(),
             deposit: deposit.clone(),
+            contributor: contributor.clone(),
             most,
             declared,
         },
@@ -288,7 +295,7 @@ pub async fn create(
         }
     };
 
-    let theirs = current.is_some() && deposit.is_none();
+    let theirs = current.is_some() && deposit.is_none() && contributor.is_none();
     Ok((
         StatusCode::CREATED,
         [(header::LOCATION, format!("/api/v1/uploads/{}", upload.id))],
@@ -312,6 +319,8 @@ struct Destination {
     share: Option<Share>,
     /// Set when what it becomes, or adds to, is a deposit.
     deposit: Option<DepositSession>,
+    /// Set when a visitor adds it to a share that lets them.
+    contributor: Option<Contributor>,
     /// A tighter limit on the file than its owner's.
     most: Option<u64>,
     /// The place a new deposit takes, until the session exists to carry it.
@@ -337,6 +346,7 @@ async fn destination(
                 ("encryption", params.encryption.is_some()),
                 ("key_salt", params.key_salt.is_some()),
                 ("sealed_name", params.sealed_name.is_some()),
+                ("replaces", params.replaces.is_some()),
             ],
             params.filename.as_deref(),
             visitor.headers(),
@@ -351,23 +361,35 @@ async fn destination(
             owner: Some(admission.owner),
             share: None,
             deposit: Some(admission.deposit),
+            contributor: None,
             most: Some(admission.max_file_bytes),
             place: Some(admission.place),
         });
     }
-    requests::only_through_one("sender_name", params.sender_name.is_some())?;
 
     let target = match params.code.as_deref() {
-        Some(code) => claimed(state, code, Deed::Append, current, visitor.headers())
-            .await
-            .map(Some),
+        Some(code) => adding(state, code, current, visitor).await.map(Some),
         None => Ok(None),
     };
-    if let Ok(Some((share, Claim::Token))) = &target
+    if let Ok(Some((share, Adding::Visitor))) = &target {
+        requests::only_through_one("item", params.item.is_some())?;
+        shares::only_for_managers(params.replaces.as_deref())?;
+        return Ok(Destination {
+            owner: shares::owner_of(state, share).await?,
+            share: Some(share.clone()),
+            deposit: None,
+            contributor: Some(shares::contributor(params.sender_name.take())?),
+            most: None,
+            place: None,
+        });
+    }
+    requests::only_through_one("sender_name", params.sender_name.is_some())?;
+    if let Ok(Some((share, Adding::Manager(Claim::Token)))) = &target
         && share.private
     {
-        let terms = shares::sender_terms(state, share, Claim::Token).await?;
+        let terms = shares::sender_terms(state, share, Adding::Manager(Claim::Token)).await?;
         let item = terms.admit(params.filename.as_deref(), params.item.take())?;
+        shares::only_for_managers(params.replaces.as_deref())?;
         return Ok(Destination {
             owner: shares::owner_of(state, share).await?,
             deposit: Some(DepositSession {
@@ -375,6 +397,7 @@ async fn destination(
                 sender_name: None,
                 item,
             }),
+            contributor: None,
             most: terms.max_file_bytes,
             share: Some(share.clone()),
             place: None,
@@ -396,6 +419,7 @@ async fn destination(
         owner: current.map(|current| current.user.clone()),
         share: target?.map(|(share, _)| share),
         deposit: None,
+        contributor: None,
         most: None,
         place: None,
     })
@@ -406,6 +430,7 @@ struct Session<'a> {
     owner: Option<&'a User>,
     share: Option<&'a Share>,
     deposit: Option<DepositSession>,
+    contributor: Option<Contributor>,
     most: Option<u64>,
     declared: u64,
 }
@@ -420,6 +445,7 @@ async fn open_session(
         owner,
         share,
         deposit,
+        contributor,
         most,
         declared,
     } = session;
@@ -443,6 +469,7 @@ async fn open_session(
     if share.is_some_and(|share| share.kind != ShareKind::File) {
         return Err(Error::new(ErrorCode::ShareIsText));
     }
+    let replaces = shares::replaced(state, share, params.replaces.as_deref()).await?;
     let (filename, sealed_name, encryption) = named(state, share, params)?;
 
     let now = OffsetDateTime::now_utc();
@@ -491,6 +518,8 @@ async fn open_session(
                 backend,
                 multipart_id,
                 deposit,
+                contributor,
+                replaces,
             },
             now,
             now + state.config().share.upload_session_ttl(),
@@ -1026,10 +1055,7 @@ async fn settle(state: &AppState, upload: Upload, size_bytes: u64) -> Result<Res
     let now = OffsetDateTime::now_utc();
 
     let response = match upload.share_id {
-        Some(share_id) => {
-            state.shares.append_file(share_id, &file, now).await?;
-            shares::describe_for_owner(state, share_id).await?
-        }
+        Some(share_id) => shares::added_to(state, share_id, &file, now).await?,
         None => shares::create_from_upload(state, &upload, file, now).await?,
     };
 
@@ -1103,6 +1129,9 @@ async fn continuable(
 
 /// Whether what a deposit's session brings still has somewhere to go.
 ///
+/// The same for what a visitor is adding, if the owner closed the share to
+/// visitors in the meantime.
+///
 /// Not once its owner's account is gone, since nobody could ever open it. And
 /// not into a deposit published since: its owner published the files they had
 /// seen, and this one would appear behind a public link unseen. Asked before
@@ -1110,6 +1139,13 @@ async fn continuable(
 ///
 /// The session is left for the sweep, which frees what had arrived.
 async fn still_received(state: &AppState, upload: &Upload) -> Result<bool> {
+    if upload.contributor.is_some() {
+        let share = match upload.share_id {
+            Some(id) => state.shares.find_by_id(id).await?,
+            None => None,
+        };
+        return Ok(share.is_some_and(|share| share.contributions));
+    }
     if upload.deposit.is_none() {
         return Ok(true);
     }
@@ -1185,6 +1221,8 @@ pub(crate) fn finished_file(upload: &Upload) -> NewFile {
             .deposit
             .as_ref()
             .and_then(|deposit| deposit.item.clone()),
+        contributor: upload.contributor.clone(),
+        replaces: upload.replaces.clone(),
         // Set by the recorder, which knows whether a scanner is configured.
         scan: None,
         size_bytes: upload.offset_bytes,

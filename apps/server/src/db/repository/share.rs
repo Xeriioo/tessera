@@ -8,8 +8,9 @@ use std::collections::{HashMap, HashSet};
 
 use sea_orm::{
     ActiveValue::Set,
-    ColumnTrait as _, Condition, DatabaseConnection, EntityTrait as _, PaginatorTrait as _,
-    QueryFilter as _, QueryOrder as _, QuerySelect as _, QueryTrait as _,
+    ColumnTrait as _, Condition, ConnectionTrait, DatabaseConnection, EntityTrait as _,
+    PaginatorTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _, QueryTrait as _,
+    TransactionTrait as _,
     sea_query::{Expr, ExprTrait as _, Func, Iden, Query, SelectStatement},
 };
 use tessera_core::{DomainError, RequestId, RetrievalCode, RoleId, ShareId, ShareTicketId, UserId};
@@ -39,6 +40,8 @@ pub enum Listed {
     All,
     /// The ones the account made itself.
     Made,
+    /// The ones it keeps with no end date.
+    Spaces,
     /// The ones that came through its request links, those of a link since
     /// deleted included for as long as they are not published.
     Received,
@@ -55,6 +58,7 @@ impl Listed {
             Self::Made => Condition::all()
                 .add(share::Column::RequestId.is_null())
                 .add(share::Column::Private.eq(false)),
+            Self::Spaces => Condition::all().add(share::Column::Space.eq(true)),
             Self::Received => Condition::any()
                 .add(share::Column::RequestId.is_not_null())
                 .add(share::Column::Private.eq(true)),
@@ -81,13 +85,38 @@ impl Iden for Length {
     }
 }
 
+/// Deletes a file's row, and says which objects held it. Its segments and its
+/// thumbnail go with the row.
+async fn take_file<C: ConnectionTrait>(
+    connection: &C,
+    file: file_share::Model,
+) -> Result<Vec<(String, String)>, ShareRepositoryError> {
+    let mut objects: Vec<(String, String)> = FileSegmentEntity::find()
+        .filter(file_segment::Column::FileId.eq(file.id.clone()))
+        .all(connection)
+        .await?
+        .into_iter()
+        .map(|piece| (piece.backend, piece.object_key))
+        .collect();
+    if objects.is_empty() {
+        objects.extend(
+            file.object_key
+                .map(|key| (crate::storage::DEFAULT_BACKEND.to_owned(), key)),
+        );
+    }
+    FileShareEntity::delete_by_id(file.id)
+        .exec(connection)
+        .await?;
+    Ok(objects)
+}
+
 /// Records where a file's bytes are.
 ///
 /// One segment per file today, so this writes `seq` 0 and nothing else. Content
 /// that is inline or already gone has no object and gets no segment, so a file
 /// with no segments is what "the bytes are not in a store" looks like.
-async fn insert_segment(
-    connection: &DatabaseConnection,
+async fn insert_segment<C: ConnectionTrait>(
+    connection: &C,
     file_id: &str,
     file: &NewFile,
     now: OffsetDateTime,
@@ -229,6 +258,10 @@ pub struct ShareChanges {
     /// Lets anybody holding the link read a deposit, and stops its sender's
     /// token from working. There is no way back: whoever read it has read it.
     pub publish: bool,
+    /// Whether its owner keeps it with no end date.
+    pub space: Option<bool>,
+    /// Whether whoever can open it may add files.
+    pub contributions: Option<bool>,
 }
 
 /// How [`ShareRepository::update_settings`] ended.
@@ -305,6 +338,34 @@ impl Encryption {
     }
 }
 
+/// A visitor who added a file to a share that lets them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contributor {
+    /// Who they said they were. Nobody checked.
+    pub name: Option<String>,
+}
+
+/// What came of adding a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Appended {
+    /// The new file's row.
+    pub id: String,
+    /// The objects of the file it replaced, which no row names any more, each
+    /// after the backend holding it.
+    pub freed: Vec<(String, String)>,
+}
+
+/// What came of removing one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemovedFile {
+    /// Its row is gone. These were its objects, each after its backend.
+    Freed(Vec<(String, String)>),
+    /// The share has no such file.
+    Missing,
+    /// It is the only one, and a share holds something.
+    Last,
+}
+
 /// One file being added to a share.
 #[derive(Debug, Clone)]
 pub struct NewFile {
@@ -320,6 +381,11 @@ pub struct NewFile {
     pub sealed_name: Option<String>,
     /// Which of a request's items it was sent as.
     pub item: Option<String>,
+    /// The visitor who added it, or `None` for whoever manages the share.
+    pub contributor: Option<Contributor>,
+    /// The file it takes the place of, by its row. One that is gone by now
+    /// changes nothing: this is then simply added.
+    pub replaces: Option<String>,
     /// The initial scan state: `None` when no scanner is configured.
     pub scan: Option<Scan>,
     /// How many bytes.
@@ -404,6 +470,10 @@ pub struct FilePart {
     pub filename: Option<String>,
     /// Which of a request's items it was sent as.
     pub item: Option<String>,
+    /// The visitor who added it, or `None` for whoever manages the share.
+    pub contributor: Option<Contributor>,
+    /// When it was added.
+    pub created_at: OffsetDateTime,
     /// The media type, when one was worked out. Recorded, never echoed.
     pub content_type: Option<String>,
     /// What the first bytes say it is, when they say it is a program. See
@@ -562,6 +632,10 @@ impl Content {
                     has_preview: previewed.contains(&model.id),
                     filename: model.filename.clone(),
                     item: model.item.clone(),
+                    contributor: model.contributed.then(|| Contributor {
+                        name: model.added_by.clone(),
+                    }),
+                    created_at: model.created_at,
                     content_type: model.content_type.clone(),
                     detected_type: model.detected_type.clone(),
                     sealed_name: model.sealed_name.clone(),
@@ -784,6 +858,10 @@ pub struct Share {
     /// Whether this is a deposit its owner has not published, which nobody else
     /// may read. [`crate::api::gate`] is what enforces it.
     pub private: bool,
+    /// Whether its owner keeps it with no end date.
+    pub space: bool,
+    /// Whether whoever can open it may add files.
+    pub contributions: bool,
 
     /// How the content was sealed, or `None` for a share the server can read.
     pub encryption: Option<Encryption>,
@@ -923,6 +1001,8 @@ impl Share {
                 .map_err(fail.clone())?,
             sender_name: model.sender_name,
             private: model.private,
+            space: model.space,
+            contributions: model.contributions,
             encryption: Encryption::from_columns(model.encryption.as_deref(), model.key_salt)
                 .map_err(fail)?,
             sealed_details: model.sealed_details,
@@ -970,6 +1050,8 @@ impl Share {
             request_id: Set(self.request_id.map(|id| id.to_string())),
             sender_name: Set(self.sender_name.clone()),
             private: Set(self.private),
+            space: Set(self.space),
+            contributions: Set(self.contributions),
             encryption: Set(self.encryption.as_ref().map(|e| e.as_str().to_owned())),
             key_salt: Set(self
                 .encryption
@@ -1087,6 +1169,8 @@ impl ShareRepository {
                     storage: Set(file.storage.as_str().to_owned()),
                     object_key: Set(file.storage.object_key().map(str::to_owned)),
                     item: Set(file.item.clone()),
+                    contributed: Set(file.contributor.is_some()),
+                    added_by: Set(file.contributor.as_ref().and_then(|who| who.name.clone())),
                     created_at: Set(share.created_at),
                 })
                 .exec(&self.connection)
@@ -1153,13 +1237,32 @@ impl ShareRepository {
             .await?)
     }
 
-    /// Adds one more file to a share.
+    /// How many files a share holds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ShareRepositoryError`] if the query fails.
+    pub async fn count_files(&self, share_id: ShareId) -> Result<u64, ShareRepositoryError> {
+        Ok(FileShareEntity::find()
+            .filter(file_share::Column::ShareId.eq(share_id.to_string()))
+            .count(&self.connection)
+            .await?)
+    }
+
+    /// Adds one more file to a share, after the others or in the place of the
+    /// one it replaces.
     ///
     /// # Why the position is worked out here
     ///
-    /// It is the count of what is already there, and reading it in the handler
-    /// leaves a window for two uploads to pick the same one. Deciding it beside
-    /// the write is what stops two files claiming to be third.
+    /// Reading it in the handler leaves a window for two uploads to pick the
+    /// same one. Deciding it beside the write is what stops two files claiming
+    /// to be third. One past the last and not the count: files can be removed,
+    /// and the count is then a position somebody has.
+    ///
+    /// The objects of a replaced file are handed back for the caller to delete,
+    /// after the rows and not before: a file whose bytes are gone while its row
+    /// stands is a broken share, and an object without a row is found by the
+    /// sweep.
     ///
     /// # Errors
     ///
@@ -1169,18 +1272,39 @@ impl ShareRepository {
         share_id: ShareId,
         file: &NewFile,
         now: OffsetDateTime,
-    ) -> Result<u32, ShareRepositoryError> {
-        let position = FileShareEntity::find()
-            .filter(file_share::Column::ShareId.eq(share_id.to_string()))
-            .count(&self.connection)
-            .await?;
+    ) -> Result<Appended, ShareRepositoryError> {
+        let transaction = self.connection.begin().await?;
+        let replaced = match &file.replaces {
+            Some(id) => {
+                FileShareEntity::find_by_id(id.clone())
+                    .filter(file_share::Column::ShareId.eq(share_id.to_string()))
+                    .one(&transaction)
+                    .await?
+            }
+            None => None,
+        };
+        let (position, freed) = match replaced {
+            Some(old) => {
+                let position = old.position;
+                (position, take_file(&transaction, old).await?)
+            }
+            None => (
+                FileShareEntity::find()
+                    .filter(file_share::Column::ShareId.eq(share_id.to_string()))
+                    .order_by_desc(file_share::Column::Position)
+                    .one(&transaction)
+                    .await?
+                    .map_or(0, |last| last.position.saturating_add(1)),
+                Vec::new(),
+            ),
+        };
         let id = ShareId::generate().to_string();
         FileShareEntity::insert(file_share::ActiveModel {
             // Its own identifier, unlike the first file's, which borrows the
             // share's so a single-file share stays followable.
             id: Set(id.clone()),
             share_id: Set(share_id.to_string()),
-            position: Set(i64::try_from(position).unwrap_or(i64::MAX)),
+            position: Set(position),
             filename: Set(file.filename.clone()),
             content_type: Set(file.content_type.clone()),
             detected_type: Set(file.detected_type.clone()),
@@ -1191,12 +1315,41 @@ impl ShareRepository {
             storage: Set(file.storage.as_str().to_owned()),
             object_key: Set(file.storage.object_key().map(str::to_owned)),
             item: Set(file.item.clone()),
+            contributed: Set(file.contributor.is_some()),
+            added_by: Set(file.contributor.as_ref().and_then(|who| who.name.clone())),
             created_at: Set(now),
         })
-        .exec(&self.connection)
+        .exec(&transaction)
         .await?;
-        insert_segment(&self.connection, &id, file, now).await?;
-        Ok(u32::try_from(position).unwrap_or(u32::MAX))
+        insert_segment(&transaction, &id, file, now).await?;
+        transaction.commit().await?;
+        Ok(Appended { id, freed })
+    }
+
+    /// Removes one file of a share, never its last.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ShareRepositoryError`] if a query fails.
+    pub async fn remove_file(
+        &self,
+        share_id: ShareId,
+        file_id: &str,
+    ) -> Result<RemovedFile, ShareRepositoryError> {
+        let transaction = self.connection.begin().await?;
+        let mut files = FileShareEntity::find()
+            .filter(file_share::Column::ShareId.eq(share_id.to_string()))
+            .all(&transaction)
+            .await?;
+        let Some(at) = files.iter().position(|file| file.id == file_id) else {
+            return Ok(RemovedFile::Missing);
+        };
+        if files.len() == 1 {
+            return Ok(RemovedFile::Last);
+        }
+        let freed = take_file(&transaction, files.swap_remove(at)).await?;
+        transaction.commit().await?;
+        Ok(RemovedFile::Freed(freed))
     }
 
     /// Every object this share has, and the backend each is on.
@@ -1880,6 +2033,14 @@ impl ShareRepository {
                     share::Column::ManagementTokenHash,
                     Option::<String>::None.into(),
                 );
+        }
+        for (column, change) in [
+            (share::Column::Space, changes.space),
+            (share::Column::Contributions, changes.contributions),
+        ] {
+            if let Some(value) = change {
+                update = update.col_expr(column, value.into());
+            }
         }
         if let Change::Set(value) = changes.expires_at {
             update = update.col_expr(share::Column::ExpiresAt, value.into());
